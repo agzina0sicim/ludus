@@ -237,6 +237,46 @@ public sealed class ApiSecurityTests
     }
 
     [Fact]
+    public async Task DownloadClientDraftTestUsesRetainedSecretWithoutPersistingChanges()
+    {
+        await using var fixture = new ApiFixture(services =>
+            services.AddHttpClient("DownloadClients").ConfigurePrimaryHttpMessageHandler(() =>
+                new DownloadClientTests.Handler(request =>
+                {
+                    Assert.Equal("http://client:8080/reverse-proxy/api/v2/torrents/info?category=ludus", request.RequestUri!.AbsoluteUri);
+                    Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+                    Assert.Equal("qbt_draft_test", request.Headers.Authorization?.Parameter);
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") });
+                })));
+        using var api = await fixture.AuthorizedClientAsync();
+        var configuration = new
+        {
+            name = "qBittorrent",
+            kind = "QBittorrent",
+            baseUrl = "http://client:8080/reverse-proxy",
+            apiKey = (string?)"qbt_draft_test",
+            priority = 25,
+            enabled = true,
+        };
+        using var draft = await api.PostAsJsonAsync("/api/v1/download-clients/test", new { configuration });
+        Assert.Equal(HttpStatusCode.OK, draft.StatusCode);
+        Assert.Empty(await api.GetFromJsonAsync<JsonElement[]>("/api/v1/download-clients") ?? []);
+
+        using var saved = await api.PostAsJsonAsync("/api/v1/download-clients", configuration);
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        var id = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
+        using var edit = await api.PostAsJsonAsync("/api/v1/download-clients/test", new
+        {
+            id,
+            configuration = configuration with { name = "Unsaved name", apiKey = null },
+        });
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+        var stored = Assert.Single(await api.GetFromJsonAsync<JsonElement[]>("/api/v1/download-clients") ?? []);
+        Assert.Equal(configuration.name, stored.GetProperty("name").GetString());
+        Assert.True(stored.GetProperty("apiKeyConfigured").GetBoolean());
+    }
+
+    [Fact]
     public async Task OnlyConfiguredPrivateProxiesMayChangeRequestScheme()
     {
         Assert.Throws<ArgumentException>(() => TrustedProxyMiddleware.Validate("0.0.0.0/0"));

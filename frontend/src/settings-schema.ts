@@ -87,18 +87,67 @@ export const indexerDefaults = {
   minimumSeeders: 1,
   categories: [1000],
 };
-export const clientFields = [
-  text('name', 'Name', 'Name'),
-  select('kind', 'Client', 'Client', ['QBittorrent', 'Transmission', 'Sabnzbd']),
-  field('baseUrl', 'Basis-URL', 'Base URL', { type: 'url', required: true, maxLength: 2048 }),
-  secret('username', 'Benutzername', 'Username'),
-  secret('password', 'Passwort', 'Password'),
-  secret('apiKey', 'API-Key', 'API key'),
-  toggle('enabled', 'Aktiviert', 'Enabled'),
-  number('priority', 'Priorität', 'Priority', 1, 100),
+const clientName = text('name', 'Name', 'Name');
+const clientEnabled = toggle('enabled', 'Aktiviert', 'Enabled');
+const clientUsername = secret('username', 'Benutzername', 'Username');
+const clientPassword = secret('password', 'Passwort', 'Password');
+const clientApiKey = secret('apiKey', 'API-Key', 'API Key');
+const clientHandlingFields = [
+  number('priority', 'Client-Priorität', 'Client priority', 1, 100),
   field('postImportTag', 'Tag nach Import', 'Post-import tag', { maxLength: 64, pattern: '[a-zA-Z0-9_-]*' }),
   toggle('removeCompleted', 'Abgeschlossene Aufträge entfernen', 'Remove completed jobs'),
   toggle('removeFailed', 'Fehlgeschlagene Aufträge entfernen', 'Remove failed jobs'),
+];
+export const clientKinds = ['QBittorrent', 'Transmission', 'Sabnzbd'];
+export const clientFields = [
+  clientName,
+  select('kind', 'Client', 'Client', clientKinds),
+  field('baseUrl', 'Basis-URL', 'Base URL', { type: 'url', required: true, maxLength: 2048 }),
+  clientUsername,
+  clientPassword,
+  clientApiKey,
+  clientEnabled,
+  ...clientHandlingFields,
+];
+export const qBittorrentFields = [
+  clientName,
+  { ...clientEnabled, label: ['Aktivieren', 'Enable'] } satisfies FormField,
+  text('host', 'Host', 'Host', 253),
+  number('port', 'Port', 'Port', 1, 65535),
+  field('useSsl', 'SSL verwenden', 'Use SSL', {
+    type: 'boolean',
+    hint: ['Über HTTPS mit der Weboberfläche verbinden.', 'Connect to the Web UI over HTTPS.'],
+  }),
+  field('urlBase', 'URL-Basis', 'URL base', {
+    maxLength: 2048,
+    hint: [
+      'Optionaler Pfad bei einem Reverse Proxy, z. B. /qbittorrent.',
+      'Optional reverse proxy path, e.g. /qbittorrent.',
+    ],
+  }),
+  {
+    ...clientApiKey,
+    hint: [
+      'Optional ab qBittorrent 5.2.0. Der Key hat Vorrang vor Benutzername und Passwort.',
+      'Optional since qBittorrent 5.2.0. The key takes precedence over username and password.',
+    ],
+  } satisfies FormField,
+  clientUsername,
+  clientPassword,
+  field('category', 'Kategorie', 'Category', {
+    readOnly: true,
+    hint: ['Ludus verfolgt Downloads in dieser Kategorie.', 'Ludus tracks downloads in this category.'],
+  }),
+  select('initialState', 'Startzustand', 'Initial state', ['ClientDefault', 'Started', 'Paused']),
+  field('qBittorrentSequentialOrder', 'Sequenzieller Download', 'Sequential order', {
+    type: 'boolean',
+    hint: ['Torrent-Teile der Reihe nach herunterladen.', 'Download torrent pieces in order.'],
+  }),
+  field('qBittorrentFirstAndLastFirst', 'Anfang und Ende zuerst', 'First and last first', {
+    type: 'boolean',
+    hint: ['Erste und letzte Torrent-Teile zuerst laden.', 'Prioritize the first and last torrent pieces.'],
+  }),
+  ...clientHandlingFields,
 ];
 export const clientDefaults = {
   name: '',

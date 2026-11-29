@@ -17,7 +17,9 @@ public sealed record IndexerRequest([Required, MaxLength(128)] string Name, [Req
     [Range(1, 100)] int Priority, [Range(0, 1000000)] int MinimumSeeders, [Required, MaxLength(100)] List<int> Categories);
 public sealed record ClientRequest([Required, MaxLength(128)] string Name, DownloadClientKind Kind, [Required, MaxLength(2048)] string BaseUrl,
     [MaxLength(4096)] string? Username, [MaxLength(4096)] string? Password, [MaxLength(4096)] string? ApiKey,
-    bool Enabled, [Range(1, 100)] int Priority, [MaxLength(64), RegularExpression("^[a-zA-Z0-9_-]*$")] string? PostImportTag, bool RemoveCompleted, bool RemoveFailed);
+    bool Enabled, [Range(1, 100)] int Priority, [MaxLength(64), RegularExpression("^[a-zA-Z0-9_-]*$")] string? PostImportTag, bool RemoveCompleted, bool RemoveFailed,
+    bool? QBittorrentStartPaused = null, bool QBittorrentSequentialOrder = false, bool QBittorrentFirstAndLastFirst = false);
+public sealed record ClientTestRequest([Required] ClientRequest Configuration, long? Id);
 public sealed record MappingRequest([Required, MaxLength(253)] string Host, [Required, MaxLength(4096)] string RemotePath, [Required, MaxLength(4096)] string LocalPath);
 public sealed record ProviderRequest(bool Enabled, [MaxLength(4096)] string? ClientId, [MaxLength(4096)] string? ClientSecret,
     [MaxLength(4096)] string? Username, [MaxLength(4096)] string? Password, [Range(1, 8760)] int CacheDurationHours);
@@ -40,13 +42,17 @@ public sealed class IntegrationsController(AppDbContext database, ISecretProtect
     [HttpPut("indexers/{id:long}")]
     public async Task<IActionResult> UpdateIndexer(long id, IndexerRequest request, CancellationToken cancellationToken)
     {
-        var item = await database.Indexers.FindAsync([id], cancellationToken) ?? throw new KeyNotFoundException(); Apply(request, item);
+        var item = await database.Indexers.FindAsync([id], cancellationToken) ?? throw new KeyNotFoundException();
+        if (item.ProwlarrIndexerId.HasValue) return Conflict(new { code = "ProwlarrManagedIndexer" });
+        Apply(request, item);
         await database.SaveChangesAsync(cancellationToken); return NoContent();
     }
     [HttpDelete("indexers/{id:long}")]
     public async Task<IActionResult> DeleteIndexer(long id, CancellationToken cancellationToken)
     {
-        var item = await database.Indexers.FindAsync([id], cancellationToken) ?? throw new KeyNotFoundException(); database.Indexers.Remove(item);
+        var item = await database.Indexers.FindAsync([id], cancellationToken) ?? throw new KeyNotFoundException();
+        if (item.ProwlarrIndexerId.HasValue) return Conflict(new { code = "ProwlarrManagedIndexer" });
+        database.Indexers.Remove(item);
         await database.SaveChangesAsync(cancellationToken); return NoContent();
     }
     [HttpPost("indexers/{id:long}/test")]
@@ -80,7 +86,24 @@ public sealed class IntegrationsController(AppDbContext database, ISecretProtect
     public async Task<IActionResult> TestClient(long id, CancellationToken cancellationToken)
     {
         var item = await database.DownloadClients.FindAsync([id], cancellationToken) ?? throw new KeyNotFoundException();
-        var queue = await clients.Single(x => x.Kind == item.Kind).GetDownloadsAsync(item, cancellationToken); return Ok(new { success = true, trackedCategoryJobs = queue.Count });
+        return await TestClientAsync(item, cancellationToken);
+    }
+    [HttpPost("download-clients/test")]
+    public async Task<IActionResult> TestClientDraft(ClientTestRequest request, CancellationToken cancellationToken)
+    {
+        var configuration = request.Configuration;
+        var item = request.Id is long id
+            ? await database.DownloadClients.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
+                ?? throw new KeyNotFoundException()
+            : new DownloadClient { Name = configuration.Name, BaseUrl = configuration.BaseUrl };
+        Apply(configuration, item);
+        return await TestClientAsync(item, cancellationToken);
+    }
+
+    private async Task<IActionResult> TestClientAsync(DownloadClient item, CancellationToken cancellationToken)
+    {
+        var queue = await clients.Single(x => x.Kind == item.Kind).GetDownloadsAsync(item, cancellationToken);
+        return Ok(new { success = true, trackedCategoryJobs = queue.Count });
     }
     [HttpGet("remote-path-mappings")]
     public async Task<IActionResult> Mappings(CancellationToken cancellationToken) => Ok((await database.RemotePathMappings.AsNoTracking().ToArrayAsync(cancellationToken)).Select(ConfigurationSupport.View));

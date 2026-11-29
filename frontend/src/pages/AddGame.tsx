@@ -26,10 +26,9 @@ export default function AddGamePage() {
     const [baseTitleId, setBaseTitleId] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<unknown>();
+    const canSearch = Boolean(platform) && term.trim().length >= 2;
     const results = useResource<Metadata[]>(
-        platform && term.trim().length >= 2
-            ? `metadata/search?${query({ query: term.trim(), platformId: platform, provider })}`
-            : null,
+        canSearch ? `metadata/search?${query({ query: term.trim(), platformId: platform, provider })}` : null,
     );
     function choose(item: Metadata) {
         setSelected(item);
@@ -118,18 +117,11 @@ export default function AddGamePage() {
                         </article>
                     ))}
                 </div>
-            ) : (
-                !results.error && (
-                    <p className="compact-empty">
-                        {platform && term.trim().length >= 2
-                            ? t('Keine passenden Spiele gefunden.', 'No matching games found.')
-                            : t(
-                                  'Wähle eine Plattform und gib mindestens zwei Zeichen ein.',
-                                  'Choose a platform and enter at least two characters.',
-                              )}
-                    </p>
-                )
-            )}
+            ) : canSearch && !results.error ? (
+                <p className="compact-empty">
+                    {t('Keine passenden Spiele gefunden.', 'No matching games found.')}
+                </p>
+            ) : null}
             {selected && (
                 <Modal
                     title={t('Zur Bibliothek hinzufügen', 'Add to library')}

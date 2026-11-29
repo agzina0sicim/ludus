@@ -22,12 +22,15 @@ public sealed class DatabaseSeeder(AppDbContext database, ISecretProtector secre
             var security = await database.SecuritySettings.SingleAsync(cancellationToken);
             _ = secrets.Unprotect(security.ApiKey);
             DeleteObsoleteAccountArtifacts();
+            if (!await database.ScheduledTasks.AnyAsync(x => x.Kind == TaskKind.ProwlarrSync, cancellationToken))
+                database.ScheduledTasks.Add(new ScheduledTask { Kind = TaskKind.ProwlarrSync, Enabled = false });
             if (security.Username is not null && security.PasswordHash is not null
                 && security.AccountSetupMode != AccountSetupMode.Complete)
             {
                 security.AccountSetupMode = AccountSetupMode.Complete;
-                await database.SaveChangesAsync(cancellationToken);
             }
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return;
         }
 
@@ -36,7 +39,7 @@ public sealed class DatabaseSeeder(AppDbContext database, ISecretProtector secre
         database.RootFolders.Add(new RootFolder { Name = "ROMs", Path = paths.RomDirectory });
         database.MetadataProviders.AddRange(Enum.GetValues<MetadataProviderKind>()
             .Select(provider => new MetadataProviderSettings { Provider = provider }));
-        database.ScheduledTasks.AddRange(Enum.GetValues<TaskKind>().Select(kind => new ScheduledTask { Kind = kind }));
+        database.ScheduledTasks.AddRange(Enum.GetValues<TaskKind>().Select(kind => new ScheduledTask { Kind = kind, Enabled = kind != TaskKind.ProwlarrSync }));
         database.AppSettings.Add(new AppSettings { Id = 1, RecyclingBinPath = paths.RecyclingDirectory });
         database.SecuritySettings.Add(new SecuritySettings
         {

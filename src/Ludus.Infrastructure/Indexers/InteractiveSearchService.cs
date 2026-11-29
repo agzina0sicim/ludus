@@ -102,5 +102,5 @@ public sealed class InteractiveSearchService(IDbContextFactory<AppDbContext> dat
             .Distinct().Order().ToArray();
     }
 
-    private static bool Covers(int parent, int child) => parent == child || (parent % 1000 == 0 && child / 1000 == parent / 1000);
+    internal static bool Covers(int parent, int child) => parent == child || (parent % 1000 == 0 && child / 1000 == parent / 1000);
 }

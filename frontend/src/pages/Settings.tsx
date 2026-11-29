@@ -8,6 +8,8 @@ import { CrudSection, Editor, Fields, payload, type FormField, type Values } fro
 import { SettingsLayout, SettingsActions } from '../SettingsToolbar';
 import * as schema from '../settings-schema';
 import { useSettingsSections } from '../settings-sections';
+import { DownloadClientEditor } from './DownloadClientEditor';
+import { ProwlarrSettings } from './ProwlarrSettings';
 import { Action, Badge, Button, Confirm, Empty, ErrorBox, Field, Loading, Modal, useToast } from '../ui';
 import type { Platform, Profile, Row } from '../types';
 
@@ -212,7 +214,9 @@ function Indexers() {
                     { key: 'enableRss', label: 'RSS' },
                 ]}
                 testEndpoint={(row) => `indexers/${row.id}/test`}
+                canEdit={(row) => row.prowlarrIndexerId == null}
             />
+            <ProwlarrSettings />
             <SettingsForm
                 sections={[
                     { title: t('Auswahl & RSS', 'Selection & RSS'), fields: schema.indexerPolicyFields },
@@ -238,6 +242,7 @@ function Clients() {
                     { key: 'enabled', label: 'Status' },
                 ]}
                 testEndpoint={(row) => `download-clients/${row.id}/test`}
+                renderEditor={(props) => <DownloadClientEditor {...props} />}
             />
             <SettingsForm
                 sections={[{ title: 'Completed Download Handling', fields: schema.downloadHandlingFields }]}

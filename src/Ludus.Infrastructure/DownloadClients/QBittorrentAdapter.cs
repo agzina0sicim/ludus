@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Ludus.Application.Downloads;
 using Ludus.Domain.Common;
@@ -45,11 +46,21 @@ public sealed class QBittorrentAdapter(ClientHttp http) : IDownloadClientAdapter
     public async Task<string?> AddAsync(DownloadClient client, string sourceUrl, string title, string submissionToken, CancellationToken cancellationToken)
     {
         ClientHttp.ValidateSource(sourceUrl, true);
-        var cookie = await LoginAsync(client, cancellationToken);
-        using var response = await RequestAsync(client, cookie, "torrents/add", new Dictionary<string, string>
+        var form = new Dictionary<string, string>
         {
             ["urls"] = sourceUrl, ["category"] = "ludus", ["tags"] = submissionToken
-        }, cancellationToken);
+        };
+        if (client.QBittorrentStartPaused is bool startPaused)
+        {
+            var value = startPaused ? "true" : "false";
+            // qBittorrent 4 uses paused, while qBittorrent 5 uses stopped.
+            form["paused"] = value;
+            form["stopped"] = value;
+        }
+        if (client.QBittorrentSequentialOrder) form["sequentialDownload"] = "true";
+        if (client.QBittorrentFirstAndLastFirst) form["firstLastPiecePrio"] = "true";
+        var cookie = await LoginAsync(client, cancellationToken);
+        using var response = await RequestAsync(client, cookie, "torrents/add", form, cancellationToken);
         ClientHttp.RequireSuccess(response);
         if (!(await response.Content.ReadAsStringAsync(cancellationToken)).Trim().Equals("Ok.", StringComparison.OrdinalIgnoreCase))
             throw new DownloadClientException("AddRejected");
@@ -82,6 +93,7 @@ public sealed class QBittorrentAdapter(ClientHttp http) : IDownloadClientAdapter
 
     private async Task<string> LoginAsync(DownloadClient client, CancellationToken cancellationToken)
     {
+        if (client.ApiKey is not null) return string.Empty;
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(ClientHttp.Endpoint(client, "/api/v2/"), "auth/login"))
         {
             Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["username"] = http.Secret(client.Username), ["password"] = http.Secret(client.Password) })
@@ -102,14 +114,12 @@ public sealed class QBittorrentAdapter(ClientHttp http) : IDownloadClientAdapter
     private static bool NetworkError(string message) => new[] { "timed out", "timeout", "resolve", "unreachable", "connection refused" }
         .Any(word => message.Contains(word, StringComparison.OrdinalIgnoreCase));
 
-    private Task<HttpResponseMessage> RequestAsync(DownloadClient client, string cookie, string method, Dictionary<string, string>? form, CancellationToken cancellationToken)
-        => SendAsync(client, cookie, method, form, cancellationToken);
-
-    private async Task<HttpResponseMessage> SendAsync(DownloadClient client, string cookie, string method, Dictionary<string, string>? form, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> RequestAsync(DownloadClient client, string cookie, string method, Dictionary<string, string>? form, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(form is null ? HttpMethod.Get : HttpMethod.Post, new Uri(ClientHttp.Endpoint(client, "/api/v2/"), method));
         if (form is not null) request.Content = new FormUrlEncodedContent(form);
-        if (cookie.Length > 0) request.Headers.Add("Cookie", cookie);
+        if (client.ApiKey is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", http.Secret(client.ApiKey));
+        else if (cookie.Length > 0) request.Headers.Add("Cookie", cookie);
         request.Headers.Referrer = new Uri(client.BaseUrl);
         return await http.SendAsync(request, form is not null, cancellationToken);
     }

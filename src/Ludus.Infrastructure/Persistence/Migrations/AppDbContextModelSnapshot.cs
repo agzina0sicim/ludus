@@ -589,6 +589,15 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                     b.Property<int>("Priority")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("QBittorrentFirstAndLastFirst")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("QBittorrentSequentialOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool?>("QBittorrentStartPaused")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("RemoveCompleted")
                         .HasColumnType("INTEGER");
 
@@ -683,6 +692,9 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ProwlarrIndexerId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -693,6 +705,9 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("ProwlarrIndexerId")
                         .IsUnique();
 
                     b.ToTable("Indexers", t =>
@@ -813,6 +828,38 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_MetadataProviderSettings_CacheHours", "\"CacheDurationHours\" > 0");
 
                             t.HasCheckConstraint("CK_MetadataProviders_Provider", "\"Provider\" IN ('Igdb', 'ScreenScraper')");
+                        });
+                });
+
+            modelBuilder.Entity("Ludus.Domain.Integrations.ProwlarrSettings", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ApiKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ProwlarrSettings", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProwlarrSettings_Singleton", "\"Id\" = 1");
                         });
                 });
 
@@ -1526,7 +1573,7 @@ namespace Ludus.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ScheduledTasks", t =>
                         {
-                            t.HasCheckConstraint("CK_ScheduledTasks_Kind", "\"Kind\" IN ('RssSync', 'DownloadRefresh', 'LibraryScan', 'HealthCheck', 'Backup', 'RecyclingCleanup')");
+                            t.HasCheckConstraint("CK_ScheduledTasks_Kind", "\"Kind\" IN ('RssSync', 'DownloadRefresh', 'LibraryScan', 'HealthCheck', 'Backup', 'RecyclingCleanup', 'ProwlarrSync')");
                         });
                 });
 

@@ -206,7 +206,11 @@ Root Folders müssen bereits existieren und für Ludus zugänglich sein. Das Umh
 
 ## Prowlarr und Jackett
 
-Ludus nutzt die einzelnen Torznab-/Newznab-Endpunkte. Es gibt derzeit keinen eigenen Prowlarr-Application-Sync-Adapter; die Einträge werden in Ludus angelegt.
+Unter **Einstellungen → Indexer → Prowlarr → Konfigurieren** die aus Ludus erreichbare Prowlarr-URL und den Prowlarr-API-Key hinterlegen. Ludus liest die Indexer und ihre Sync-Profile über Prowlarrs API. Der automatische Abgleich läuft nach dem Speichern und dann alle 15 Minuten. **Jetzt abgleichen** startet einen zusätzlichen Lauf. [Prowlarr-API](https://prowlarr.com/docs/api/)
+
+Ludus übernimmt aktivierte Indexer mit Kategorien, die zu den in Ludus hinterlegten Plattformen passen. RSS, automatische Suche, interaktive Suche und Mindestanzahl der Seeder kommen aus dem Prowlarr-Sync-Profil. Verschwindet ein Indexer aus Prowlarr oder passt seine Kategorie nicht mehr, deaktiviert Ludus den verwalteten Eintrag. Manuell verwaltete Indexer bleiben eigenständig. Ist derselbe Endpunkt bereits manuell eingetragen, überspringt Ludus ihn beim Abgleich.
+
+Für eine manuelle Einrichtung können die einzelnen Torznab-/Newznab-Endpunkte weiterhin direkt eingetragen werden.
 
 1. Indexer in Prowlarr konfigurieren und dort testen.
 2. Den angezeigten Torznab-/Newznab-Endpunkt des jeweiligen Indexers kopieren. Ein Beispiel für Indexer-ID `1` ist `http://prowlarr:9696/1/api`; der tatsächliche Host muss aus Ludus erreichbar sein.

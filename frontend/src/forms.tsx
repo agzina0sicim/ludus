@@ -29,6 +29,7 @@ export type FormField = {
     maxLength?: number;
     pattern?: string;
     hint?: [string, string];
+    readOnly?: boolean;
 };
 export function payload(fields: FormField[], values: Values): Values {
     return Object.fromEntries(
@@ -57,10 +58,12 @@ export function Fields({
     fields,
     values,
     onChange,
+    compact = false,
 }: {
     fields: FormField[];
     values: Values;
     onChange: (values: Values) => void;
+    compact?: boolean;
 }) {
     const { t } = useLocale();
     const label = useLabel();
@@ -69,6 +72,20 @@ export function Fields({
             {fields.map((field) => {
                 const value = values[field.key];
                 const update = (next: unknown) => onChange({ ...values, [field.key]: next });
+                if (field.type === 'boolean' && compact)
+                    return (
+                        <Field
+                            key={field.key}
+                            label={t(...field.label)}
+                            hint={field.hint && t(...field.hint)}
+                        >
+                            <input
+                                type="checkbox"
+                                checked={Boolean(value)}
+                                onChange={(event) => update(event.target.checked)}
+                            />
+                        </Field>
+                    );
                 if (field.type === 'boolean')
                     return (
                         <label className="check field-check" key={field.key}>
@@ -90,6 +107,7 @@ export function Fields({
                             field={field}
                             value={value}
                             configured={Boolean(values[field.key + 'Configured'])}
+                            compact={compact}
                             update={update}
                         />
                     );
@@ -132,6 +150,7 @@ export function Fields({
                                 max={field.max}
                                 maxLength={field.maxLength ?? 4096}
                                 pattern={field.pattern}
+                                readOnly={field.readOnly}
                                 step={1}
                                 onChange={(event) => update(event.target.value)}
                             />
@@ -146,11 +165,13 @@ function SecretField({
     field,
     value,
     configured,
+    compact,
     update,
 }: {
     field: FormField;
     value: unknown;
     configured: boolean;
+    compact: boolean;
     update: (next: unknown) => void;
 }) {
     const { t } = useLocale();
@@ -159,23 +180,29 @@ function SecretField({
         <Field
             label={t(...field.label)}
             hint={
-                configured
-                    ? t('Verschlüsselt gespeichert', 'Stored encrypted')
-                    : t('Noch nicht hinterlegt', 'Not configured')
+                field.hint
+                    ? t(...field.hint)
+                    : compact
+                      ? undefined
+                      : configured
+                        ? t('Verschlüsselt gespeichert', 'Stored encrypted')
+                        : t('Noch nicht hinterlegt', 'Not configured')
             }
         >
-            <select
-                aria-label={`${t(...field.label)}: ${t('Aktion', 'action')}`}
-                value={mode}
-                onChange={(event) => {
-                    setMode(event.target.value);
-                    update(event.target.value === 'keep' ? null : '');
-                }}
-            >
-                <option value="keep">{t('Unverändert lassen', 'Keep unchanged')}</option>
-                <option value="replace">{t('Neuen Wert setzen', 'Set new value')}</option>
-                <option value="clear">{t('Gespeicherten Wert löschen', 'Clear stored value')}</option>
-            </select>
+            {(!compact || configured) && (
+                <select
+                    aria-label={`${t(...field.label)}: ${t('Aktion', 'action')}`}
+                    value={mode}
+                    onChange={(event) => {
+                        setMode(event.target.value);
+                        update(event.target.value === 'keep' ? null : '');
+                    }}
+                >
+                    <option value="keep">{t('Unverändert lassen', 'Keep unchanged')}</option>
+                    <option value="replace">{t('Neuen Wert setzen', 'Set new value')}</option>
+                    <option value="clear">{t('Gespeicherten Wert löschen', 'Clear stored value')}</option>
+                </select>
+            )}
             {mode === 'replace' && (
                 <input
                     aria-label={t(...field.label)}
@@ -197,6 +224,9 @@ export function Editor({
     onSave,
     onClose,
     children,
+    compact = false,
+    serialize,
+    onTest,
 }: {
     title: string;
     initial: Values;
@@ -204,41 +234,91 @@ export function Editor({
     onSave: (values: Values) => Promise<unknown>;
     onClose: () => void;
     children?: (values: Values, setValues: (next: Values) => void) => ReactNode;
+    compact?: boolean;
+    serialize?: (values: Values) => Values;
+    onTest?: (values: Values) => Promise<unknown>;
 }) {
     const { t } = useLocale();
     const [values, setValues] = useState(initial);
-    const [busy, setBusy] = useState(false);
+    const [operation, setOperation] = useState<'save' | 'test'>();
     const [error, setError] = useState<unknown>();
+    const [testPassed, setTestPassed] = useState(false);
+    const busy = operation !== undefined;
+    const request = () => (serialize ? serialize(values) : children ? values : payload(fields, values));
     return (
-        <Modal title={title} onClose={onClose} busy={busy} wide>
+        <Modal
+            title={title}
+            onClose={onClose}
+            busy={busy}
+            wide={!compact}
+            className={compact ? 'compact-editor' : undefined}
+        >
             <form
                 onSubmit={async (event) => {
                     event.preventDefault();
-                    setBusy(true);
+                    if (busy) return;
+                    setOperation('save');
                     setError(undefined);
                     try {
-                        await onSave(children ? values : payload(fields, values));
+                        await onSave(request());
                         onClose();
                     } catch (err) {
                         setError(err);
                     } finally {
-                        setBusy(false);
+                        setOperation(undefined);
                     }
                 }}
             >
-                <fieldset disabled={busy}>
-                    <Fields fields={fields} values={values} onChange={setValues} />
+                <fieldset disabled={busy} className={compact ? 'settings-form' : undefined}>
+                    <Fields
+                        fields={fields}
+                        values={values}
+                        compact={compact}
+                        onChange={(next) => {
+                            setTestPassed(false);
+                            setValues(next);
+                        }}
+                    />
                     {children?.(values, setValues)}
                 </fieldset>
-                <ErrorBox error={error} />
-                <div className="dialog-actions">
-                    <Button disabled={busy} onClick={onClose}>
-                        {t('Abbrechen', 'Cancel')}
-                    </Button>
-                    <Button type="submit" variant="primary" busy={busy}>
-                        {t('Speichern', 'Save')}
-                    </Button>
-                </div>
+                <footer className="editor-footer">
+                    <ErrorBox error={error} />
+                    {testPassed && (
+                        <p className="editor-test-status" role="status">
+                            {t('Verbindung erfolgreich getestet.', 'Connection test succeeded.')}
+                        </p>
+                    )}
+                    <div className="dialog-actions">
+                        {onTest && (
+                            <Button
+                                disabled={busy}
+                                busy={operation === 'test'}
+                                onClick={async (event) => {
+                                    if (busy || !event.currentTarget.form?.reportValidity()) return;
+                                    setOperation('test');
+                                    setError(undefined);
+                                    setTestPassed(false);
+                                    try {
+                                        await onTest(request());
+                                        setTestPassed(true);
+                                    } catch (err) {
+                                        setError(err);
+                                    } finally {
+                                        setOperation(undefined);
+                                    }
+                                }}
+                            >
+                                {t('Testen', 'Test')}
+                            </Button>
+                        )}
+                        <Button disabled={busy} onClick={onClose}>
+                            {t('Abbrechen', 'Cancel')}
+                        </Button>
+                        <Button type="submit" variant="primary" disabled={busy} busy={operation === 'save'}>
+                            {t('Speichern', 'Save')}
+                        </Button>
+                    </div>
+                </footer>
             </form>
         </Modal>
     );
@@ -254,6 +334,8 @@ export function CrudSection({
     cards = false,
     allowCreate = true,
     idKey = 'id',
+    renderEditor,
+    canEdit,
 }: {
     title: string;
     endpoint: string;
@@ -265,6 +347,12 @@ export function CrudSection({
     allowCreate?: boolean;
     cards?: boolean;
     idKey?: string;
+    renderEditor?: (props: {
+        initial: Values;
+        onClose: () => void;
+        onSave: (values: Values) => Promise<unknown>;
+    }) => ReactNode;
+    canEdit?: (row: Row) => boolean;
 }) {
     const { t } = useLocale();
     const label = useLabel();
@@ -274,6 +362,18 @@ export function CrudSection({
     const [remove, setRemove] = useState<Row>();
     const [tableView, setTableView] = useState(false);
     const showCards = cards && !tableView;
+    const editorProps = edit && {
+        initial: edit,
+        onClose: () => setEdit(undefined),
+        onSave: async (values: Values) => {
+            const existing = edit[idKey] !== undefined;
+            await api(existing ? `${endpoint}/${edit[idKey]}` : endpoint, {
+                method: existing ? 'PUT' : 'POST',
+                body: values,
+            });
+            toast(t('Gespeichert.', 'Saved.'));
+        },
+    };
     const rowActions = (row: Row) => (
         <div className="actions">
             {extra?.(row)}
@@ -288,14 +388,16 @@ export function CrudSection({
                     {t('Testen', 'Test')}
                 </Action>
             )}
-            <Button
-                className="icon-button"
-                aria-label={`${t('Bearbeiten', 'Edit')}: ${String(row.name ?? row.provider ?? row.host ?? row.id)}`}
-                onClick={() => setEdit({ ...row })}
-            >
-                <Pencil size={17} />
-            </Button>
-            {allowCreate && (
+            {canEdit?.(row) !== false && (
+                <Button
+                    className="icon-button"
+                    aria-label={`${t('Bearbeiten', 'Edit')}: ${String(row.name ?? row.provider ?? row.host ?? row.id)}`}
+                    onClick={() => setEdit({ ...row })}
+                >
+                    <Pencil size={17} />
+                </Button>
+            )}
+            {allowCreate && canEdit?.(row) !== false && (
                 <Button
                     className="icon-button"
                     aria-label={`${t('Entfernen', 'Remove')}: ${String(row.name ?? row.host ?? row.id)}`}
@@ -393,22 +495,12 @@ export function CrudSection({
                     </table>
                 </div>
             )}
-            {edit && (
-                <Editor
-                    title={title}
-                    fields={fields}
-                    initial={edit}
-                    onClose={() => setEdit(undefined)}
-                    onSave={async (values) => {
-                        const existing = edit[idKey] !== undefined;
-                        await api(existing ? `${endpoint}/${edit[idKey]}` : endpoint, {
-                            method: existing ? 'PUT' : 'POST',
-                            body: values,
-                        });
-                        toast(t('Gespeichert.', 'Saved.'));
-                    }}
-                />
-            )}
+            {editorProps &&
+                (renderEditor ? (
+                    renderEditor(editorProps)
+                ) : (
+                    <Editor title={title} fields={fields} {...editorProps} />
+                ))}
             {remove && (
                 <Confirm
                     title={t('Eintrag entfernen?', 'Remove entry?')}

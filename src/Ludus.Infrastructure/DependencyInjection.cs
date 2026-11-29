@@ -49,6 +49,19 @@ public static class DependencyInjection
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5)
             }).RemoveAllLoggers();
         services.AddScoped<IInteractiveSearch, InteractiveSearchService>();
+        services.AddHttpClient<ProwlarrClient>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(30);
+                client.MaxResponseContentBufferSize = 16 * 1024 * 1024;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate,
+                ConnectTimeout = TimeSpan.FromSeconds(10),
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+            }).RemoveAllLoggers();
         services.AddSingleton<MetadataGate>();
         services.AddScoped<MetadataHttp>();
         services.AddScoped<IMetadataProvider, IgdbProvider>();
@@ -83,6 +96,7 @@ public static class DependencyInjection
         services.AddScoped<DownloadCoordinator>();
         services.AddScoped<WebhookService>();
         services.AddScoped<IAutomationTask, DownloadRefreshTask>();
+        services.AddScoped<IAutomationTask, ProwlarrSyncTask>();
         services.AddScoped<IAutomationTask, RssSyncTask>();
         services.AddScoped<IAutomationTask, RecyclingCleanupTask>();
         services.AddScoped<IAutomationTask, LibraryScanTask>();

@@ -19,4 +19,11 @@ public sealed class Indexer : Entity
     public DateTime? CapabilitiesUpdatedAtUtc { get; set; }
     public DateTime? LastRssSyncAtUtc { get; set; }
     public string? LastRssGuid { get; set; }
+    public int? ProwlarrIndexerId { get; set; }
+}
+
+public sealed class ProwlarrSettings : Entity
+{
+    public required string BaseUrl { get; set; }
+    public ProtectedSecret? ApiKey { get; set; }
 }

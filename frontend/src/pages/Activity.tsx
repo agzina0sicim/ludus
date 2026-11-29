@@ -210,7 +210,7 @@ function Blocklist() {
     const [remove, setRemove] = useState<Row>();
     return (
         <>
-            <ListToolbar title={t('Blocklist & Cooldowns', 'Blocklist & cooldowns')} reload={data.reload} />
+            <ListToolbar title="Blocklist" reload={data.reload} />
             <ErrorBox error={data.error} retry={data.reload} />
             {!data.data && data.loading ? (
                 <Loading />

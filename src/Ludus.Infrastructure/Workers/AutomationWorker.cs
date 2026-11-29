@@ -1,4 +1,5 @@
 using Ludus.Application.Downloads;
+using Ludus.Application.Indexers;
 using Ludus.Domain.Common;
 using Ludus.Domain.Configuration;
 using Ludus.Domain.Operations;
@@ -50,12 +51,15 @@ public sealed class AutomationWorker(IServiceScopeFactory scopes, ManualTaskQueu
                     catch (Exception exception)
                     {
                         run.Status = TaskRunStatus.Failed;
-                        run.ErrorCode = exception.GetType().Name;
+                        run.ErrorCode = exception is IndexerException indexerError ? indexerError.Code : exception.GetType().Name;
                         logger.LogWarning("Task {TaskKind} failed with {ErrorCode}.", task.Kind, run.ErrorCode);
                     }
                     run.FinishedAtUtc = DateTime.UtcNow;
+                    var scheduleVersion = schedule.Version;
+                    await database.Entry(schedule).ReloadAsync(stoppingToken);
                     schedule.LastCompletedAtUtc = run.FinishedAtUtc;
-                    schedule.NextRunAtUtc = DateTime.UtcNow + Interval(task.Kind, settings);
+                    if (schedule.Version == scheduleVersion)
+                        schedule.NextRunAtUtc = DateTime.UtcNow + Interval(task.Kind, settings);
                     await database.SaveChangesAsync(stoppingToken);
                     await events.PublishAsync("taskUpdated", new { task = task.Kind.ToString(), status = run.Status.ToString(), code = run.ErrorCode }, stoppingToken);
                 }
@@ -75,6 +79,7 @@ public sealed class AutomationWorker(IServiceScopeFactory scopes, ManualTaskQueu
         TaskKind.LibraryScan => TimeSpan.FromHours(settings.LibraryScanIntervalHours),
         TaskKind.HealthCheck => TimeSpan.FromMinutes(settings.HealthCheckIntervalMinutes),
         TaskKind.Backup => TimeSpan.FromHours(settings.BackupIntervalHours),
+        TaskKind.ProwlarrSync => ProwlarrSyncTask.Interval,
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 }

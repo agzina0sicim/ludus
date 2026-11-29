@@ -1,4 +1,4 @@
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { test, expect, type Page, type APIRequestContext, type TestInfo } from '@playwright/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -585,14 +585,19 @@ test('library empty states, filters, views and pagination on desktop and mobile'
   }
 });
 
-test('settings tiles, contextual navigation and aligned fields', async ({ page }, info) => {
+test('settings tiles, contextual navigation and aligned fields', async ({ page, request }, info) => {
   await signIn(page);
+  await page.goto('/add');
+  await expect(page.locator('.add-search')).toBeVisible();
+  await expect(page.locator('.add-page .compact-empty')).toHaveCount(0);
   await page.setViewportSize({ width: 1546, height: 911 });
   const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
   await expect(nav.getByRole('link', { name: 'Verlauf', exact: true })).toHaveCount(0);
   await nav.getByRole('link', { name: 'Aktivität', exact: true }).click();
   await nav.getByRole('link', { name: 'Verlauf', exact: true }).click();
   await expect(page).toHaveURL(/activity\/history$/);
+  await nav.getByRole('link', { name: 'Blocklist', exact: true }).click();
+  await expect(page).toHaveURL(/activity\/blocklist$/);
   await nav.getByRole('link', { name: 'Einstellungen', exact: true }).click();
   await nav.getByRole('link', { name: 'Indexer', exact: true }).click();
   await expect(page.getByRole('heading', { level: 2, name: /^(Indexer|Auswahl & RSS)$/ })).toHaveText([
@@ -608,6 +613,22 @@ test('settings tiles, contextual navigation and aligned fields', async ({ page }
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Verwalten' }).click();
   await expect(page.getByRole('button', { name: 'Karten' })).toBeVisible();
+  const prowlarr = page
+    .locator('.settings-section')
+    .filter({ has: page.getByRole('heading', { name: 'Prowlarr', exact: true }) });
+  await expect(prowlarr.getByRole('button', { name: 'Jetzt abgleichen' })).toBeDisabled();
+  await prowlarr.getByRole('button', { name: 'Konfigurieren' }).click();
+  const prowlarrDialog = page.getByRole('dialog', { name: 'Prowlarr-Abgleich' });
+  await prowlarrDialog.getByLabel('Prowlarr-URL', { exact: true }).fill('http://127.0.0.1:9696');
+  await prowlarrDialog.getByLabel('Prowlarr-API-Key', { exact: true }).fill('test-only-api-key');
+  await prowlarrDialog.getByRole('checkbox', { name: 'Alle 15 Minuten automatisch abgleichen' }).uncheck();
+  await prowlarrDialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(prowlarr.getByRole('button', { name: 'Jetzt abgleichen' })).toBeEnabled();
+  await authorized(request, 'settings/prowlarr', 'PUT', {
+    baseUrl: 'http://127.0.0.1:9696',
+    apiKey: '',
+    enabled: false,
+  });
   await nav.getByRole('link', { name: 'Download-Clients', exact: true }).click();
   await expect(
     page.getByRole('heading', {
@@ -630,7 +651,97 @@ test('settings tiles, contextual navigation and aligned fields', async ({ page }
   expect(mobileField.y).toBeGreaterThanOrEqual(mobileLabel.y + mobileLabel.height);
   expect(mobileField.x + mobileField.width).toBeLessThanOrEqual(390);
   await page.screenshot({ path: info.outputPath('general-mobile.png') });
+  await test.step('qBittorrent field order, draft test and saved options', () =>
+    verifyQBittorrentEditor(page, request, info));
 });
+
+async function verifyQBittorrentEditor(page: Page, request: APIRequestContext, info: TestInfo) {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/settings/clients');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const clients = page.locator('.settings-section').filter({
+    has: page.getByRole('heading', { name: 'Download-Clients', exact: true }),
+  });
+  await clients.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'qBittorrent', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Download-Client hinzufügen · qBittorrent' });
+  await expect(dialog.locator('.field > label')).toHaveText([
+    'Name',
+    'Aktivieren',
+    'Host',
+    'Port',
+    'SSL verwenden',
+    'URL-Basis',
+    'API-Key',
+    'Benutzername',
+    'Passwort',
+    'Kategorie',
+    'Startzustand',
+    'Sequenzieller Download',
+    'Anfang und Ende zuerst',
+    'Client-Priorität',
+    'Tag nach Import',
+    'Abgeschlossene Aufträge entfernen',
+    'Fehlgeschlagene Aufträge entfernen',
+  ]);
+  await expect(dialog.locator('.dialog-actions button')).toHaveText(['Testen', 'Abbrechen', 'Speichern']);
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('qBittorrent');
+  await expect(dialog.getByLabel('Kategorie')).toHaveValue('ludus');
+  await page.screenshot({ path: info.outputPath('qbittorrent-desktop.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(dialog.getByRole('button', { name: 'Abbrechen', exact: true })).toHaveCSS(
+    'background-color',
+    'rgb(231, 235, 239)',
+  );
+  await page.screenshot({ path: info.outputPath('qbittorrent-mobile.png'), animations: 'disabled' });
+  await dialog.getByLabel('Host').fill('::1');
+  await dialog.getByLabel('Port', { exact: true }).fill('443');
+  await dialog.getByLabel('SSL verwenden').check();
+  await dialog.getByLabel('URL-Basis').fill('/qbittorrent');
+  await dialog.getByLabel('Startzustand').selectOption('Paused');
+  await dialog.getByLabel('Sequenzieller Download').check();
+  await dialog.getByLabel('Anfang und Ende zuerst').check();
+
+  const configuration = {
+    kind: 'QBittorrent',
+    baseUrl: 'https://[::1]/qbittorrent',
+    qBittorrentStartPaused: true,
+    qBittorrentSequentialOrder: true,
+    qBittorrentFirstAndLastFirst: true,
+  };
+  await page.route('**/api/v1/download-clients/test', (route) => route.fulfill({ json: { success: true } }));
+  const [draft] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith('/api/v1/download-clients/test')),
+    dialog.getByRole('button', { name: 'Testen', exact: true }).click(),
+  ]);
+  expect(draft.postDataJSON()).toMatchObject({ configuration });
+  await expect(dialog.getByRole('status')).toHaveText('Verbindung erfolgreich getestet.');
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/v1/download-clients') && response.request().method() === 'POST',
+    ),
+    dialog.getByRole('button', { name: 'Speichern', exact: true }).click(),
+  ]);
+  expect(saved.ok()).toBe(true);
+  const { id } = (await saved.json()) as { id: number };
+  try {
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: 'Bearbeiten: qBittorrent', exact: true }).click();
+    const edit = page.getByRole('dialog', { name: 'Download-Client bearbeiten · qBittorrent' });
+    await expect(edit.getByLabel('Host')).toHaveValue('[::1]');
+    await expect(edit.getByLabel('Port', { exact: true })).toHaveValue('443');
+    await expect(edit.getByLabel('URL-Basis')).toHaveValue('/qbittorrent');
+    await expect(edit.getByLabel('Startzustand')).toHaveValue('Paused');
+    await expect(edit.getByLabel('Sequenzieller Download')).toBeChecked();
+    await expect(edit.getByLabel('Anfang und Ende zuerst')).toBeChecked();
+  } finally {
+    await authorized(request, `download-clients/${id}`, 'DELETE');
+  }
+}
 
 test('UI date preview and light, dark, and automatic themes react immediately', async ({ page }) => {
   await signIn(page);

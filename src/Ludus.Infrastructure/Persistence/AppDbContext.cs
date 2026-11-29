@@ -26,6 +26,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CustomFormatRule> CustomFormatRules => Set<CustomFormatRule>();
     public DbSet<QualityProfileFormat> QualityProfileFormats => Set<QualityProfileFormat>();
     public DbSet<Indexer> Indexers => Set<Indexer>();
+    public DbSet<ProwlarrSettings> ProwlarrSettings => Set<ProwlarrSettings>();
     public DbSet<DownloadClient> DownloadClients => Set<DownloadClient>();
     public DbSet<RemotePathMapping> RemotePathMappings => Set<RemotePathMapping>();
     public DbSet<MetadataProviderSettings> MetadataProviders => Set<MetadataProviderSettings>();

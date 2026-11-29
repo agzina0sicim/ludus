@@ -23,12 +23,13 @@ public sealed class DatabaseTests
         await using var scope = fixture.CreateScope();
         var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        Assert.Equal(5, (await database.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(database.Database.GetMigrations(), await database.Database.GetAppliedMigrationsAsync());
         Assert.Empty(await database.Database.GetPendingMigrationsAsync());
         Assert.False(database.Database.HasPendingModelChanges());
         Assert.Equal(22, await database.Platforms.CountAsync());
         Assert.Equal(6, await database.CustomFormats.CountAsync());
-        Assert.Equal(6, await database.ScheduledTasks.CountAsync());
+        Assert.Equal(Enum.GetValues<TaskKind>().Length, await database.ScheduledTasks.CountAsync());
+        Assert.False((await database.ScheduledTasks.SingleAsync(x => x.Kind == TaskKind.ProwlarrSync)).Enabled);
         Assert.Equal(2, await database.MetadataProviders.CountAsync());
         Assert.Equal(fixture.Paths.RomDirectory, (await database.RootFolders.SingleAsync()).Path);
         Assert.False(Directory.Exists(fixture.Paths.RomDirectory));

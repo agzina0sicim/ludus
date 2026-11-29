@@ -59,12 +59,50 @@ public sealed class DownloadClientTests
                 var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync());
                 Assert.Equal("ludus", form["category"]);
                 Assert.Equal("ludus-token", form["tags"]);
+                Assert.False(form.ContainsKey("paused"));
+                Assert.False(form.ContainsKey("stopped"));
                 return Text("Ok.");
             }
             return Json("[{\"hash\":\"abc\",\"category\":\"ludus\",\"tags\":\"ludus-token\"}]");
         });
         var adapter = new QBittorrentAdapter(new ClientHttp(new Factory(handler), fixture.Secrets));
         Assert.Equal("abc", await adapter.AddAsync(Client(DownloadClientKind.QBittorrent), "magnet:?xt=urn:btih:abc", "Game", "ludus-token", default));
+    }
+
+    [Theory]
+    [InlineData(true, "true")]
+    [InlineData(false, "false")]
+    public async Task QBittorrentUsesApiKeyAndAppliesTorrentOptions(bool paused, string expectedState)
+    {
+        await using var fixture = new TestDatabase();
+        var client = Client(DownloadClientKind.QBittorrent);
+        client.BaseUrl = "http://localhost:1234/qbit";
+        client.ApiKey = fixture.Secrets.Protect("qbt_test");
+        client.QBittorrentStartPaused = paused;
+        client.QBittorrentSequentialOrder = true;
+        client.QBittorrentFirstAndLastFirst = true;
+        using var handler = new Handler(async request =>
+        {
+            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+            Assert.Equal("qbt_test", request.Headers.Authorization?.Parameter);
+            Assert.False(request.Headers.Contains("Cookie"));
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/qbit/api/v2/torrents/add":
+                    var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync());
+                    Assert.Equal(expectedState, form["paused"]);
+                    Assert.Equal(expectedState, form["stopped"]);
+                    Assert.Equal("true", form["sequentialDownload"]);
+                    Assert.Equal("true", form["firstLastPiecePrio"]);
+                    return Text("Ok.");
+                case "/qbit/api/v2/torrents/info":
+                    return Json("""[{"hash":"abc","category":"ludus","tags":"ludus-token"}]""");
+                default:
+                    throw new InvalidOperationException("Unexpected qBittorrent request.");
+            }
+        });
+        var adapter = new QBittorrentAdapter(new ClientHttp(new Factory(handler), fixture.Secrets));
+        Assert.Equal("abc", await adapter.AddAsync(client, "magnet:?xt=urn:btih:abc", "Game", "ludus-token", default));
     }
 
     [Fact]

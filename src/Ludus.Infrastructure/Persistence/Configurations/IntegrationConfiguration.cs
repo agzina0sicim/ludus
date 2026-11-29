@@ -6,15 +6,22 @@ namespace Ludus.Infrastructure.Persistence.Configurations;
 
 public sealed class IntegrationConfiguration : IEntityTypeConfiguration<Indexer>, IEntityTypeConfiguration<DownloadClient>,
     IEntityTypeConfiguration<RemotePathMapping>, IEntityTypeConfiguration<MetadataProviderSettings>,
-    IEntityTypeConfiguration<MetadataCacheEntry>, IEntityTypeConfiguration<Webhook>
+    IEntityTypeConfiguration<MetadataCacheEntry>, IEntityTypeConfiguration<Webhook>, IEntityTypeConfiguration<ProwlarrSettings>
 {
     public void Configure(EntityTypeBuilder<Indexer> entity)
     {
         entity.HasIndex(x => x.Name).IsUnique();
+        entity.HasIndex(x => x.ProwlarrIndexerId).IsUnique();
         entity.JsonList(x => x.Categories);
         entity.Check("Priority", "\"Priority\" BETWEEN 1 AND 100");
         entity.Check("Seeders", "\"MinimumSeeders\" >= 0");
         entity.Check("BaseUrl", "instr(\"BaseUrl\", '?') = 0 AND instr(\"BaseUrl\", '@') = 0 AND instr(\"BaseUrl\", '#') = 0 AND (\"BaseUrl\" LIKE 'http://%' OR \"BaseUrl\" LIKE 'https://%')");
+    }
+
+    public void Configure(EntityTypeBuilder<ProwlarrSettings> entity)
+    {
+        entity.Property(x => x.BaseUrl).HasMaxLength(2048);
+        entity.Check("Singleton", "\"Id\" = 1");
     }
 
     public void Configure(EntityTypeBuilder<DownloadClient> entity)

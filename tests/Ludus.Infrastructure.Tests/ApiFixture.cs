@@ -14,7 +14,7 @@ internal sealed class ApiFixture : IAsyncDisposable
 {
     public string DirectoryPath { get; } = Path.Combine(Path.GetTempPath(), "Ludus.Api.Tests", Guid.NewGuid().ToString("N"));
     public WebApplicationFactory<Program> Factory { get; }
-    public ApiFixture()
+    public ApiFixture(Action<IServiceCollection>? configureServices = null)
     {
         Directory.CreateDirectory(DirectoryPath);
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -25,6 +25,7 @@ internal sealed class ApiFixture : IAsyncDisposable
             builder.ConfigureServices(services =>
             {
                 foreach (var descriptor in services.Where(x => x.ServiceType == typeof(IHostedService) && x.ImplementationType == typeof(AutomationWorker)).ToArray()) services.Remove(descriptor);
+                configureServices?.Invoke(services);
             });
         });
     }

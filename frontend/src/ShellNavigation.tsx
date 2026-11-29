@@ -161,7 +161,7 @@ export function SidebarNavigation({
                             {t('Verlauf', 'History')}
                         </NavLink>
                         <NavLink className="nav-child" to="/activity/blocklist">
-                            {t('Blocklist & Cooldowns', 'Blocklist & cooldowns')}
+                            Blocklist
                         </NavLink>
                     </>
                 )}

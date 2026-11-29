@@ -149,12 +149,14 @@ export function Modal({
     onClose,
     busy = false,
     wide = false,
+    className = '',
 }: {
     title: string;
     children: ReactNode;
     onClose: () => void;
     busy?: boolean;
     wide?: boolean;
+    className?: string;
 }) {
     const { t } = useLocale();
     const ref = useRef<HTMLDialogElement>(null);
@@ -169,7 +171,7 @@ export function Modal({
     return (
         <dialog
             ref={ref}
-            className={wide ? 'wide' : ''}
+            className={wide ? `wide ${className}` : className}
             aria-labelledby={titleId}
             onCancel={(event) => {
                 event.preventDefault();

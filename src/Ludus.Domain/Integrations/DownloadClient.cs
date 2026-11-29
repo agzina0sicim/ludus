@@ -18,6 +18,9 @@ public sealed class DownloadClient : Entity
     public string? PostImportTag { get; set; } = "ludus-imported";
     public bool RemoveCompleted { get; set; }
     public bool RemoveFailed { get; set; } = true;
+    public bool? QBittorrentStartPaused { get; set; }
+    public bool QBittorrentSequentialOrder { get; set; }
+    public bool QBittorrentFirstAndLastFirst { get; set; }
 }
 
 public sealed class RemotePathMapping : Entity

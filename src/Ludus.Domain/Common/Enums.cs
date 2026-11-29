@@ -21,6 +21,6 @@ public enum FormatOperator { Equals, Contains, Regex, GreaterThanOrEqual }
 public enum FormatMatchMode { All, Any }
 public enum HistoryEvent { Grabbed, Imported, Upgraded, DownloadFailed, Deleted, Renamed, Verified, ScanMatched }
 public enum NotificationEvent { Grabbed, Imported, ImportFailed, Upgraded, DownloadFailed }
-public enum TaskKind { RssSync, DownloadRefresh, LibraryScan, HealthCheck, Backup, RecyclingCleanup }
+public enum TaskKind { RssSync, DownloadRefresh, LibraryScan, HealthCheck, Backup, RecyclingCleanup, ProwlarrSync }
 public enum TaskRunStatus { Running, Succeeded, Failed, Interrupted }
 public enum HealthSeverity { Warning, Error }
