@@ -199,7 +199,7 @@ Auch ein abweichender Papierkorb-Pfad benötigt Schreibfreigabe. Für Hardlinks 
 3. Unter **Metadata** die bevorzugte Metadatensprache und die Provider einrichten. IGDB benötigt Twitch Client-ID und Client-Secret. ScreenScraper benötigt Entwickler-ID und Entwickler-Passwort, gegebenenfalls auch Benutzername und Passwort. Aktivieren, speichern und testen. Plattform-System-IDs, primären Provider und Fallback in der Plattformverwaltung prüfen.
 4. Unter **Custom Formats** gemeinsame Erkennungsregeln pflegen. Unter **Profile** für jede Plattform mindestens ein Profil mit eigenen Scores anlegen. Das Standardprofil bevorzugt Europe (`+100`) vor USA (`+80`), bewertet CHD mit `+50` und Beta/Demo/Proto stark negativ. Nach Erreichen des Cutoffs werden keine weiteren Basis-ROM-Upgrades gesucht.
 5. Indexer und Download-Client einrichten. Mindestalter, Maximalgröße, RSS-Intervall, Completed Download Handling und die beiden getrennten Ersatzsuche-Schalter prüfen; anschließend **System → Status & Zustand** öffnen.
-6. Unter **UI** Datums-/Zeitformat und Theme festlegen. Die bevorzugte Metadatensprache steht unter **Metadata**.
+6. Unter **UI** Datums- und Zeitformat festlegen. Die bevorzugte Metadatensprache steht unter **Metadata**.
 7. Vorhandene ROMs über **Bibliothek scannen** aufnehmen. Bei mehrdeutigen Endungen wie `.iso` eine Plattform auswählen. Für neue Spiele Plattform, Root Folder, passendes Profil und Monitoring festlegen.
 
 Root Folders müssen bereits existieren und für Ludus zugänglich sein. Das Umhängen eines Spiels mit vorhandenen Dateizuordnungen ist kein automatischer Verschiebeauftrag. Ein Scan kann eindeutig verschobene vollständige Dateisätze wiederfinden; der bisherige Root muss erreichbar sein.

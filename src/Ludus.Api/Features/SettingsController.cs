@@ -22,7 +22,7 @@ public sealed record SettingsRequest([Required, RegularExpression("^[a-z]{2}(-[A
     [Range(1, 1440)] int HealthCheckIntervalMinutes, [Range(1, 8760)] int BackupIntervalHours, [Range(30, 3600)] int MediaLinkLifetimeSeconds,
     [Range(1, 1000000)] int MaximumArchiveEntries, [Range(1, 17592186044416)] long MaximumExtractedBytes,
     [Required, MaxLength(64)] string ShortDateFormat, [Required, MaxLength(128)] string LongDateFormat,
-    bool Use12HourTime, ThemeMode Theme);
+    bool Use12HourTime);
 
 [ApiController, Route("api/v1/settings")]
 public sealed class SettingsController(AppDbContext database, ReleaseParser parser) : ControllerBase

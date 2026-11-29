@@ -261,7 +261,6 @@ function Shell({ logout }: { logout: () => void }) {
     const health = useResource<HealthIssue[]>('system/health', 60000);
     const settings = useResource<{
         instanceName: string;
-        theme: 'Light' | 'Dark' | 'Auto';
         shortDateFormat: string;
         longDateFormat: string;
         use12HourTime: boolean;
@@ -282,21 +281,6 @@ function Shell({ logout }: { logout: () => void }) {
         settings.data?.longDateFormat,
         settings.data?.use12HourTime,
     ]);
-    useEffect(() => {
-        if (!settings.data) return;
-        const media = window.matchMedia('(prefers-color-scheme: dark)');
-        const apply = () => {
-            document.documentElement.dataset.theme =
-                settings.data!.theme === 'Auto'
-                    ? media.matches
-                        ? 'dark'
-                        : 'light'
-                    : settings.data!.theme.toLowerCase();
-        };
-        apply();
-        media.addEventListener('change', apply);
-        return () => media.removeEventListener('change', apply);
-    }, [settings.data?.theme]);
     useEffect(() => {
         const media = window.matchMedia('(max-width: 760px)');
         const update = () => {

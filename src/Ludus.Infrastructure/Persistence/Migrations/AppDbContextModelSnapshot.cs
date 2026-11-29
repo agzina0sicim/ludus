@@ -436,11 +436,6 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                     b.Property<bool>("SkipFreeSpaceCheck")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Theme")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT");
-
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -473,8 +468,6 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_AppSettings_Singleton", "\"Id\" = 1");
 
                             t.HasCheckConstraint("CK_AppSettings_Storage", "\"MinimumFreeSpaceBytes\" >= 0 AND \"MaximumIndexerSizeBytes\" >= 0");
-
-                            t.HasCheckConstraint("CK_AppSettings_Theme", "\"Theme\" IN ('Light', 'Dark', 'Auto')");
                         });
                 });
 

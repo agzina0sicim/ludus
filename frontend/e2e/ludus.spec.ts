@@ -356,7 +356,6 @@ test('backup download/import and API key rotation preserve a usable browser sess
 });
 
 test('configuration writes and responsive navigation', async ({ page }, info) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
   await signIn(page);
   await page.goto('/settings/formats');
   await page.getByRole('button', { name: 'Add format', exact: true }).click();
@@ -661,8 +660,6 @@ test('settings tiles, contextual navigation and aligned fields', async ({ page, 
 async function verifyQBittorrentEditor(page: Page, request: APIRequestContext, info: TestInfo) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/settings/clients');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const clients = page.locator('.settings-section').filter({
     has: page.getByRole('heading', { name: 'Download clients', exact: true }),
   });
@@ -693,12 +690,7 @@ async function verifyQBittorrentEditor(page: Page, request: APIRequestContext, i
   await expect(dialog.getByLabel('Category')).toHaveValue('ludus');
   await page.screenshot({ path: info.outputPath('qbittorrent-desktop.png'), animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 740 });
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toHaveCSS(
-    'background-color',
-    'rgb(231, 235, 239)',
-  );
+  await expect(dialog).toHaveCSS('background-color', 'rgb(40, 40, 40)');
   await page.screenshot({ path: info.outputPath('qbittorrent-mobile.png'), animations: 'disabled' });
   await dialog.getByLabel('Host').fill('::1');
   await dialog.getByLabel('Port', { exact: true }).fill('443');
@@ -746,9 +738,12 @@ async function verifyQBittorrentEditor(page: Page, request: APIRequestContext, i
   }
 }
 
-test('UI date preview and light, dark, and automatic themes react immediately', async ({ page }) => {
+test('UI settings save date formats and use a fixed dark color scheme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
   await signIn(page);
   await page.goto('/settings/ui');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await expect(page.locator('.settings-section > h2')).toHaveText(['Date display']);
   const toolbar = page.locator('.settings-toolbar');
   await expect(toolbar.getByRole('button')).toHaveCount(1);
   await expect(toolbar.getByRole('button', { name: 'No changes' })).toBeDisabled();
@@ -758,8 +753,6 @@ test('UI date preview and light, dark, and automatic themes react immediately', 
   await dates.getByLabel('Short date format', { exact: true }).selectOption('yyyy-MM-dd');
   await expect(dates.getByText(/2026-11-23/)).toBeVisible();
 
-  await expect(page.getByLabel('Interface language', { exact: true })).toHaveCount(0);
-  await page.getByLabel('Appearance', { exact: true }).selectOption('Dark');
   const [saved] = await Promise.all([
     page.waitForResponse(
       (response) => response.url().endsWith('/api/v1/settings') && response.request().method() === 'PUT',
@@ -769,17 +762,7 @@ test('UI date preview and light, dark, and automatic themes react immediately', 
   expect(saved.ok()).toBe(true);
   expect(saved.request().postDataJSON()).toMatchObject({
     shortDateFormat: 'yyyy-MM-dd',
-    theme: 'Dark',
   });
+  expect(saved.request().postDataJSON()).not.toHaveProperty('theme');
   await expect(toolbar.getByRole('button', { name: 'No changes' })).toBeDisabled();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByLabel('Appearance', { exact: true }).selectOption('Light');
-  await toolbar.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.getByLabel('Appearance', { exact: true }).selectOption('Auto');
-  await toolbar.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });

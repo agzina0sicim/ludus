@@ -36,7 +36,6 @@ public sealed class AppSettings : Entity
     public string ShortDateFormat { get; set; } = "dd.MM.yyyy";
     public string LongDateFormat { get; set; } = "dddd, d. MMMM yyyy";
     public bool Use12HourTime { get; set; }
-    public ThemeMode Theme { get; set; } = ThemeMode.Auto;
 }
 
 public sealed class SecuritySettings : Entity

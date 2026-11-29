@@ -311,8 +311,10 @@ public sealed class DatabaseTests
         Assert.DoesNotContain("SetupTokenHash", await SecuritySettingsColumnNamesAsync(database));
     }
 
-    [Fact]
-    public async Task SettingsMigrationDropsObsoleteColumnsAndPreservesDisplayPreferences()
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Auto")]
+    public async Task SettingsMigrationDropsObsoleteColumnsAndPreservesDateAndTimeFormats(string legacyTheme)
     {
         await using var fixture = new TestDatabase();
         await fixture.InitializeAsync();
@@ -323,10 +325,10 @@ public sealed class DatabaseTests
         var settings = await database.AppSettings.SingleAsync();
         settings.InstanceName = "Existing library";
         settings.ShortDateFormat = "yyyy-MM-dd";
-        settings.Theme = ThemeMode.Dark;
+        settings.Use12HourTime = true;
         await database.SaveChangesAsync();
-        await database.Database.ExecuteSqlRawAsync("""
-            UPDATE "AppSettings" SET "FirstDayOfWeek" = 0, "CalendarHeaderFormat" = 'LongWeekday';
+        await database.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "AppSettings" SET "FirstDayOfWeek" = 0, "CalendarHeaderFormat" = 'LongWeekday', "Theme" = {legacyTheme};
             """);
 
         await migrator.MigrateAsync();
@@ -334,12 +336,13 @@ public sealed class DatabaseTests
 
         Assert.Equal("Existing library", settings.InstanceName);
         Assert.Equal("yyyy-MM-dd", settings.ShortDateFormat);
-        Assert.Equal(ThemeMode.Dark, settings.Theme);
+        Assert.True(settings.Use12HourTime);
         var columns = await database.Database
             .SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('AppSettings')")
             .ToListAsync();
         Assert.DoesNotContain("FirstDayOfWeek", columns);
         Assert.DoesNotContain("CalendarHeaderFormat", columns);
+        Assert.DoesNotContain("Theme", columns);
     }
 
     [Fact]

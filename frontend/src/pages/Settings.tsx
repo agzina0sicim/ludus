@@ -138,7 +138,6 @@ function SettingsForm({ sections }: { sections: SettingsFormSection[] }) {
                                     ...schema.indexerPolicyFields,
                                     ...schema.downloadHandlingFields,
                                     ...schema.dateDisplayFields,
-                                    ...schema.appearanceFields,
                                 ],
                                 merged,
                             ),
@@ -1063,7 +1062,6 @@ function UiSettings() {
                         );
                     },
                 },
-                { title: 'Appearance', fields: schema.appearanceFields },
             ]}
         />
     );

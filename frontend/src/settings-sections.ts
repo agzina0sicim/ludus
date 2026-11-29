@@ -7,6 +7,6 @@ export const settingsSections = [
   ['clients', 'Download clients', 'Download connections and remote path mappings'],
   ['metadata', 'Metadata', 'IGDB, ScreenScraper and platform mappings'],
   ['connect', 'Connect', 'Webhooks and notifications'],
-  ['ui', 'UI', 'Date display and appearance'],
+  ['ui', 'UI', 'Date and time display'],
   ['general', 'General & security', 'Instance name, schedules, sign-in and API key'],
 ] as const;

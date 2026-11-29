@@ -256,7 +256,6 @@ export const dateDisplayFields = [
   select('longDateFormat', 'Long date format', ['dddd, d. MMMM yyyy', 'd. MMMM yyyy', 'MMMM d, yyyy']),
   toggle('use12HourTime', '12-hour time format'),
 ];
-export const appearanceFields = [select('theme', 'Appearance', ['Light', 'Dark', 'Auto'])];
 export const securityFields = [
   select('authenticationMethod', 'Authentication method', ['Forms', 'Basic']),
   field('username', 'Username', { required: true, maxLength: 128 }),
