@@ -355,6 +355,7 @@ test('backup download/import and API key rotation preserve a usable browser sess
 });
 
 test('configuration writes and responsive English navigation', async ({ page }, info) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
   await signIn(page);
   await page.goto('/settings/formats');
   await page.getByRole('button', { name: 'Format hinzufügen', exact: true }).click();
@@ -380,9 +381,21 @@ test('configuration writes and responsive English navigation', async ({ page }, 
   await expect(page.getByText('Einstellungen gespeichert.', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Instanzname', { exact: true })).toHaveValue(title);
-  await page.getByRole('button', { name: 'Benutzermenü' }).click();
-  await page.getByRole('button', { name: 'Sprache: Deutsch. Zu Englisch wechseln.' }).click();
+  const header = page.getByRole('banner');
+  await header.getByRole('button', { name: 'Sprache: Deutsch. Zu Englisch wechseln.' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  const language = header.getByRole('button', { name: 'Language: English. Switch to German.' });
+  const account = header.getByRole('button', { name: 'Account menu', exact: true });
+  await expect(language).toHaveText('EN');
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const languageBounds = (await language.boundingBox())!;
+    const accountBounds = (await account.boundingBox())!;
+    expect(languageBounds.x + languageBounds.width).toBeLessThanOrEqual(accountBounds.x);
+    expect(languageBounds.y).toBe(accountBounds.y);
+    expect(accountBounds.x + accountBounds.width).toBeLessThanOrEqual(width);
+    await header.screenshot({ path: info.outputPath(`header-language-${width}.png`), animations: 'disabled' });
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   const openNavigation = page.getByRole('button', { name: 'Open navigation', exact: true });
   await openNavigation.click();

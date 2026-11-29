@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Gamepad2, X } from 'lucide-react';
+import { Gamepad2, Globe, X } from 'lucide-react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, login, resetCsrf } from './api';
 import { useResource } from './hooks';
@@ -95,15 +95,18 @@ function Brand() {
         </div>
     );
 }
-export function LanguageSwitch() {
+export function LanguageSwitch({ showIcon = false }: { showIcon?: boolean }) {
     const { locale, setLocale, t } = useLocale();
+    const label = t('Sprache: Deutsch. Zu Englisch wechseln.', 'Language: English. Switch to German.');
     return (
         <button
             className="language"
             type="button"
-            aria-label={t('Sprache: Deutsch. Zu Englisch wechseln.', 'Language: English. Switch to German.')}
+            aria-label={label}
+            title={showIcon ? label : undefined}
             onClick={() => setLocale(locale === 'de' ? 'en' : 'de')}
         >
+            {showIcon && <Globe size={16} aria-hidden="true" />}
             {locale.toUpperCase()}
         </button>
     );
@@ -388,7 +391,7 @@ function Shell({ logout }: { logout: () => void }) {
             </a>
             <ShellHeader
                 brand={<Brand />}
-                languageSwitch={<LanguageSwitch />}
+                languageSwitch={<LanguageSwitch showIcon />}
                 menuOpen={mobile && menu}
                 openMenu={() => {
                     opener.current = document.activeElement as HTMLElement;

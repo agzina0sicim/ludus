@@ -82,6 +82,7 @@ export function ShellHeader({
             </div>
             <HeaderSearch key={pathname} />
             <div className="header-tools">
+                {languageSwitch}
                 <button
                     className="account-toggle"
                     type="button"
@@ -91,10 +92,6 @@ export function ShellHeader({
                     <User size={19} />
                 </button>
                 <div id="account-panel" popover="auto" className="account-panel">
-                    <div>
-                        {t('Sprache', 'Language')}
-                        {languageSwitch}
-                    </div>
                     <button
                         type="button"
                         popoverTarget="account-panel"

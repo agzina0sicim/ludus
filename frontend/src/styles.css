@@ -447,11 +447,25 @@
   }
   .header-tools {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
-    gap: 16px;
+    gap: 4px;
     margin-left: auto;
     padding-left: 12px;
   }
+  .header-tools .language {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 36px;
+    padding: 0 7px;
+    border-color: transparent;
+    color: #b7c1cb;
+    font-size: 12px;
+    line-height: 1;
+  }
+  .header-tools .language:hover,
   .account-toggle:hover {
     background: #30363e;
     border-radius: 5px;
@@ -468,16 +482,12 @@
     border-radius: 6px;
     box-shadow: 0 6px 20px #0006;
   }
-  .account-panel > div,
   .account-panel > button {
     display: flex;
     align-items: center;
     gap: 10px;
     width: 100%;
     padding: 8px;
-  }
-  .account-panel > div {
-    justify-content: space-between;
   }
   .account-panel > button:hover {
     background: #30363e;
@@ -1288,7 +1298,6 @@
   }
   .header-tools {
     padding: 0;
-    gap: 8px;
   }
   .header-search {
     flex: 1;
