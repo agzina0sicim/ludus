@@ -3,14 +3,14 @@ import { Plus, Pencil, Trash2, PlugZap, LayoutGrid, List } from 'lucide-react';
 import { SettingsActions } from './SettingsToolbar';
 import { api } from './api';
 import { useResource } from './hooks';
-import { useLabel, useLocale } from './i18n';
+import { label } from './display';
 import { Action, Badge, Button, Confirm, Empty, ErrorBox, Field, Loading, Modal, useToast } from './ui';
 import type { Row } from './types';
 
 export type Values = Record<string, unknown>;
 export type FormField = {
     key: string;
-    label: [string, string];
+    label: string;
     type?:
         | 'number'
         | 'nullableNumber'
@@ -28,7 +28,7 @@ export type FormField = {
     max?: number;
     maxLength?: number;
     pattern?: string;
-    hint?: [string, string];
+    hint?: string;
     readOnly?: boolean;
 };
 export function payload(fields: FormField[], values: Values): Values {
@@ -65,8 +65,6 @@ export function Fields({
     onChange: (values: Values) => void;
     compact?: boolean;
 }) {
-    const { t } = useLocale();
-    const label = useLabel();
     return (
         <div className="form-grid">
             {fields.map((field) => {
@@ -74,11 +72,7 @@ export function Fields({
                 const update = (next: unknown) => onChange({ ...values, [field.key]: next });
                 if (field.type === 'boolean' && compact)
                     return (
-                        <Field
-                            key={field.key}
-                            label={t(...field.label)}
-                            hint={field.hint && t(...field.hint)}
-                        >
+                        <Field key={field.key} label={field.label} hint={field.hint}>
                             <input
                                 type="checkbox"
                                 checked={Boolean(value)}
@@ -95,8 +89,8 @@ export function Fields({
                                 onChange={(event) => update(event.target.checked)}
                             />
                             <span>
-                                {t(...field.label)}
-                                {field.hint && <small>{t(...field.hint)}</small>}
+                                {field.label}
+                                {field.hint && <small>{field.hint}</small>}
                             </span>
                         </label>
                     );
@@ -113,7 +107,7 @@ export function Fields({
                     );
                 const string = Array.isArray(value) ? value.join(', ') : String(value ?? '');
                 return (
-                    <Field key={field.key} label={t(...field.label)} hint={field.hint && t(...field.hint)}>
+                    <Field key={field.key} label={field.label} hint={field.hint}>
                         {field.type === 'select' ? (
                             <select
                                 value={string}
@@ -174,38 +168,37 @@ function SecretField({
     compact: boolean;
     update: (next: unknown) => void;
 }) {
-    const { t } = useLocale();
     const [mode, setMode] = useState(configured ? 'keep' : 'replace');
     return (
         <Field
-            label={t(...field.label)}
+            label={field.label}
             hint={
                 field.hint
-                    ? t(...field.hint)
+                    ? field.hint
                     : compact
                       ? undefined
                       : configured
-                        ? t('Verschlüsselt gespeichert', 'Stored encrypted')
-                        : t('Noch nicht hinterlegt', 'Not configured')
+                        ? 'Stored encrypted'
+                        : 'Not configured'
             }
         >
             {(!compact || configured) && (
                 <select
-                    aria-label={`${t(...field.label)}: ${t('Aktion', 'action')}`}
+                    aria-label={`${field.label}: ${'action'}`}
                     value={mode}
                     onChange={(event) => {
                         setMode(event.target.value);
                         update(event.target.value === 'keep' ? null : '');
                     }}
                 >
-                    <option value="keep">{t('Unverändert lassen', 'Keep unchanged')}</option>
-                    <option value="replace">{t('Neuen Wert setzen', 'Set new value')}</option>
-                    <option value="clear">{t('Gespeicherten Wert löschen', 'Clear stored value')}</option>
+                    <option value="keep">Keep unchanged</option>
+                    <option value="replace">Set new value</option>
+                    <option value="clear">Clear stored value</option>
                 </select>
             )}
             {mode === 'replace' && (
                 <input
-                    aria-label={t(...field.label)}
+                    aria-label={field.label}
                     type="password"
                     autoComplete="new-password"
                     value={String(value ?? '')}
@@ -238,7 +231,6 @@ export function Editor({
     serialize?: (values: Values) => Values;
     onTest?: (values: Values) => Promise<unknown>;
 }) {
-    const { t } = useLocale();
     const [values, setValues] = useState(initial);
     const [operation, setOperation] = useState<'save' | 'test'>();
     const [error, setError] = useState<unknown>();
@@ -285,7 +277,7 @@ export function Editor({
                     <ErrorBox error={error} />
                     {testPassed && (
                         <p className="editor-test-status" role="status">
-                            {t('Verbindung erfolgreich getestet.', 'Connection test succeeded.')}
+                            Connection test succeeded.
                         </p>
                     )}
                     <div className="dialog-actions">
@@ -308,14 +300,14 @@ export function Editor({
                                     }
                                 }}
                             >
-                                {t('Testen', 'Test')}
+                                Test
                             </Button>
                         )}
                         <Button disabled={busy} onClick={onClose}>
-                            {t('Abbrechen', 'Cancel')}
+                            Cancel
                         </Button>
                         <Button type="submit" variant="primary" disabled={busy} busy={operation === 'save'}>
-                            {t('Speichern', 'Save')}
+                            Save
                         </Button>
                     </div>
                 </footer>
@@ -354,8 +346,6 @@ export function CrudSection({
     }) => ReactNode;
     canEdit?: (row: Row) => boolean;
 }) {
-    const { t } = useLocale();
-    const label = useLabel();
     const toast = useToast();
     const data = useResource<Row[]>(endpoint);
     const [edit, setEdit] = useState<Values>();
@@ -371,7 +361,7 @@ export function CrudSection({
                 method: existing ? 'PUT' : 'POST',
                 body: values,
             });
-            toast(t('Gespeichert.', 'Saved.'));
+            toast('Saved.');
         },
     };
     const rowActions = (row: Row) => (
@@ -381,17 +371,17 @@ export function CrudSection({
                 <Action
                     run={async () => {
                         await api(testEndpoint(row), { method: 'POST' });
-                        toast(t('Verbindung erfolgreich getestet.', 'Connection test succeeded.'));
+                        toast('Connection test succeeded.');
                     }}
                 >
                     <PlugZap size={17} />
-                    {t('Testen', 'Test')}
+                    Test
                 </Action>
             )}
             {canEdit?.(row) !== false && (
                 <Button
                     className="icon-button"
-                    aria-label={`${t('Bearbeiten', 'Edit')}: ${String(row.name ?? row.provider ?? row.host ?? row.id)}`}
+                    aria-label={`${'Edit'}: ${String(row.name ?? row.provider ?? row.host ?? row.id)}`}
                     onClick={() => setEdit({ ...row })}
                 >
                     <Pencil size={17} />
@@ -400,7 +390,7 @@ export function CrudSection({
             {allowCreate && canEdit?.(row) !== false && (
                 <Button
                     className="icon-button"
-                    aria-label={`${t('Entfernen', 'Remove')}: ${String(row.name ?? row.host ?? row.id)}`}
+                    aria-label={`${'Remove'}: ${String(row.name ?? row.host ?? row.id)}`}
                     onClick={() => setRemove(row)}
                 >
                     <Trash2 size={17} />
@@ -410,9 +400,7 @@ export function CrudSection({
     );
     const cellValue = (value: unknown) =>
         typeof value === 'boolean' ? (
-            <Badge tone={value ? 'good' : ''}>
-                {value ? t('Aktiv', 'Enabled') : t('Inaktiv', 'Disabled')}
-            </Badge>
+            <Badge tone={value ? 'good' : ''}>{value ? 'Enabled' : 'Disabled'}</Badge>
         ) : Array.isArray(value) ? (
             (value as unknown[]).join(', ')
         ) : (
@@ -424,7 +412,7 @@ export function CrudSection({
                 <SettingsActions>
                     <Button aria-pressed={tableView} onClick={() => setTableView(!tableView)}>
                         {tableView ? <LayoutGrid /> : <List />}
-                        {tableView ? t('Karten', 'Cards') : t('Verwalten', 'Manage')}
+                        {tableView ? 'Cards' : 'Manage'}
                     </Button>
                 </SettingsActions>
             )}
@@ -435,7 +423,7 @@ export function CrudSection({
                 {allowCreate && !showCards && (
                     <Button onClick={() => setEdit({ ...defaults })}>
                         <Plus size={17} />
-                        {t('Hinzufügen', 'Add')}
+                        Add
                     </Button>
                 )}
             </div>
@@ -461,8 +449,8 @@ export function CrudSection({
                     {allowCreate && (
                         <button
                             className="provider-add"
-                            aria-label={t('Hinzufügen', 'Add')}
-                            title={t('Hinzufügen', 'Add')}
+                            aria-label="Add"
+                            title="Add"
                             onClick={() => setEdit({ ...defaults })}
                         >
                             <Plus />
@@ -470,7 +458,7 @@ export function CrudSection({
                     )}
                 </div>
             ) : data.data?.length === 0 ? (
-                <Empty title={t('Noch keine Einträge', 'No entries yet')} />
+                <Empty title="No entries yet" />
             ) : (
                 <div className="table-wrap">
                     <table>
@@ -479,7 +467,7 @@ export function CrudSection({
                                 {columns.map((column) => (
                                     <th key={column.key}>{column.label}</th>
                                 ))}
-                                <th>{t('Aktionen', 'Actions')}</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -503,11 +491,8 @@ export function CrudSection({
                 ))}
             {remove && (
                 <Confirm
-                    title={t('Eintrag entfernen?', 'Remove entry?')}
-                    text={t(
-                        'Verknüpfte Einträge können das Entfernen verhindern.',
-                        'Linked records may prevent removal.',
-                    )}
+                    title="Remove entry?"
+                    text="Linked records may prevent removal."
                     onClose={() => setRemove(undefined)}
                     onConfirm={() => api(`${endpoint}/${remove[idKey]}`, { method: 'DELETE' })}
                 />

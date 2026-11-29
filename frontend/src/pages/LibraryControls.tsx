@@ -12,7 +12,7 @@ import {
     Trash2,
     type LucideIcon,
 } from 'lucide-react';
-import { useLabel, useLocale } from '../i18n';
+import { label } from '../display';
 import { Button, Field, Modal } from '../ui';
 import type { Platform, RootFolder } from '../types';
 import {
@@ -32,18 +32,18 @@ import {
 } from './library-preferences';
 
 const viewNames = {
-    grid: ['Poster', 'Posters'],
-    table: ['Tabelle', 'Table'],
-    overview: ['Übersicht', 'Overview'],
-} satisfies Record<string, [string, string]>;
+    grid: 'Posters',
+    table: 'Table',
+    overview: 'Overview',
+} satisfies Record<string, string>;
 const quickNames = {
-    '': ['Alle Spiele', 'All games'],
-    monitored: ['Überwacht', 'Monitored'],
-    unmonitored: ['Nicht überwacht', 'Unmonitored'],
-    missing: ['Fehlend', 'Missing'],
-    downloading: ['Wird heruntergeladen', 'Downloading'],
-    available: ['Vorhanden', 'Available'],
-} satisfies Record<string, [string, string]>;
+    '': 'All games',
+    monitored: 'Monitored',
+    unmonitored: 'Unmonitored',
+    missing: 'Missing',
+    downloading: 'Downloading',
+    available: 'Available',
+} satisfies Record<string, string>;
 function sameFilters(a: Filters, b: Filters) {
     return filterKeys.every((k) => (a[k] || '') === (b[k] || ''));
 }
@@ -112,7 +112,6 @@ function Choice({
     descending?: boolean;
     onClick: () => void;
 }) {
-    const { t } = useLocale();
     const Mark = descending === undefined ? Check : descending ? ArrowDown : ArrowUp;
     return (
         <button
@@ -121,11 +120,7 @@ function Choice({
             popoverTargetAction="hide"
             aria-pressed={selected}
             aria-description={
-                selected && descending !== undefined
-                    ? descending
-                        ? t('Absteigend', 'Descending')
-                        : t('Aufsteigend', 'Ascending')
-                    : undefined
+                selected && descending !== undefined ? (descending ? 'Descending' : 'Ascending') : undefined
             }
             onClick={onClick}
         >
@@ -177,7 +172,6 @@ export default function LibraryControls({
     platforms,
     roots,
 }: Props) {
-    const { t } = useLocale();
     const [dialog, setDialog] = useState<'options' | 'filters'>();
     const [presets, setPresets] = useState(initialPresets);
     function updatePresets(next: Preset[]) {
@@ -196,16 +190,16 @@ export default function LibraryControls({
             <div className="library-tools library-controls">
                 <Button id="library-options" onClick={() => setDialog('options')}>
                     <Grid2X2 />
-                    {t('Optionen', 'Options')}
+                    Options
                 </Button>
-                <Menu id="lib-view" title={t('Ansicht', 'View')} icon={Eye}>
+                <Menu id="lib-view" title="View" icon={Eye}>
                     {(['table', 'grid', 'overview'] as const).map((v) => (
                         <Choice key={v} menu="lib-view" selected={v === view} onClick={() => changeView(v)}>
-                            {t(...viewNames[v])}
+                            {viewNames[v]}
                         </Choice>
                     ))}
                 </Menu>
-                <Menu id="lib-sort" title={t('Sortierung', 'Sort')} icon={ArrowUpDown}>
+                <Menu id="lib-sort" title="Sort" icon={ArrowUpDown}>
                     {(Object.keys(sortNames) as Sort[]).map((s) => (
                         <Choice
                             key={s}
@@ -214,16 +208,11 @@ export default function LibraryControls({
                             descending={descending}
                             onClick={() => changeSort(s)}
                         >
-                            {t(...sortNames[s])}
+                            {sortNames[s]}
                         </Choice>
                     ))}
                 </Menu>
-                <Menu
-                    id="lib-filter"
-                    title={t('Filter', 'Filters')}
-                    icon={Funnel}
-                    active={Object.keys(filters).length > 0}
-                >
+                <Menu id="lib-filter" title="Filters" icon={Funnel} active={Object.keys(filters).length > 0}>
                     {Object.entries(quickNames).map(([status, labels]) => {
                         const next = status ? { status } : {};
                         return (
@@ -233,7 +222,7 @@ export default function LibraryControls({
                                 selected={sameFilters(filters, next)}
                                 onClick={() => applyFilters(next)}
                             >
-                                {t(...labels)}
+                                {labels}
                             </Choice>
                         );
                     })}
@@ -250,17 +239,17 @@ export default function LibraryControls({
                     ))}
                     <hr />
                     <Choice menu="lib-filter" onClick={() => setDialog('filters')}>
-                        {t('Erweiterte Filter …', 'Advanced filters…')}
+                        Advanced filters…
                     </Choice>
                 </Menu>
             </div>
             {dialog === 'options' &&
                 createPortal(
-                    <Modal title={t('Optionen', 'Options') + ' · ' + t(...viewNames[view])} onClose={close}>
+                    <Modal title={'Options' + ' · ' + viewNames[view]} onClose={close}>
                         <div className="library-options">
                             {view === 'grid' && (
                                 <>
-                                    <Field label={t('Postergröße', 'Poster size')}>
+                                    <Field label="Poster size">
                                         <select
                                             value={options.size}
                                             onChange={(e) =>
@@ -270,15 +259,15 @@ export default function LibraryControls({
                                                 })
                                             }
                                         >
-                                            <option value="small">{t('Klein', 'Small')}</option>
-                                            <option value="medium">{t('Mittel', 'Medium')}</option>
-                                            <option value="large">{t('Groß', 'Large')}</option>
+                                            <option value="small">Small</option>
+                                            <option value="medium">Medium</option>
+                                            <option value="large">Large</option>
                                         </select>
                                     </Field>
                                     {(Object.keys(posterNames) as PosterField[]).map((k) => (
                                         <Toggle
                                             key={k}
-                                            label={t(...posterNames[k])}
+                                            label={posterNames[k]}
                                             checked={options.poster[k]}
                                             change={(v) =>
                                                 changeOptions({
@@ -294,7 +283,7 @@ export default function LibraryControls({
                                 columns.map((k) => (
                                     <Toggle
                                         key={k}
-                                        label={t(...columnNames[k])}
+                                        label={columnNames[k]}
                                         checked={options.table[k]}
                                         change={(v) =>
                                             changeOptions({ ...options, table: { ...options.table, [k]: v } })
@@ -303,14 +292,14 @@ export default function LibraryControls({
                                 ))}
                             {view === 'overview' && (
                                 <Toggle
-                                    label={t('Kurzbeschreibung', 'Description')}
+                                    label="Description"
                                     checked={options.overviewDescription}
                                     change={(v) => changeOptions({ ...options, overviewDescription: v })}
                                 />
                             )}
                         </div>
                         <div className="dialog-actions">
-                            <Button onClick={close}>{t('Fertig', 'Done')}</Button>
+                            <Button onClick={close}>Done</Button>
                         </div>
                     </Modal>,
                     document.body,
@@ -352,41 +341,32 @@ function AdvancedFilters({
     onClose: () => void;
     apply: (f: Filters) => void;
 }) {
-    const { t } = useLocale();
-    const label = useLabel();
     const [draft, setDraft] = useState(filters);
     const [name, setName] = useState('');
     const duplicate = presets.some((p) => p.name.toLowerCase() === name.trim().toLowerCase());
     const fields = [
-        [
-            'platformId',
-            t('Plattform', 'Platform'),
-            [['', t('Alle Plattformen', 'All platforms')], ...platforms.map((p) => [String(p.id), p.name])],
-        ],
+        ['platformId', 'Platform', [['', 'All platforms'], ...platforms.map((p) => [String(p.id), p.name])]],
         [
             'rootFolderId',
             'Root Folder',
-            [['', t('Alle Root Folders', 'All root folders')], ...roots.map((r) => [String(r.id), r.name])],
+            [['', 'All root folders'], ...roots.map((r) => [String(r.id), r.name])],
         ],
         [
             'status',
             'Status',
-            [
-                ...Object.entries(quickNames).map(([k, v]) => [k, t(...v)]),
-                ['cutoffUnmet', t('Cutoff nicht erreicht', 'Cutoff unmet')],
-            ],
+            [...Object.entries(quickNames).map(([k, v]) => [k, v]), ['cutoffUnmet', 'Cutoff unmet']],
         ],
         [
             'verification',
-            t('Verifikation', 'Verification'),
+            'Verification',
             [
-                ['', t('Jede Verifikation', 'Any verification')],
+                ['', 'Any verification'],
                 ...['Unverified', 'VerifiedGoodDump', 'Modified'].map((v) => [v, label(v)]),
             ],
         ],
     ] as const;
     return (
-        <Modal title={t('Erweiterte Filter', 'Advanced filters')} onClose={onClose}>
+        <Modal title="Advanced filters" onClose={onClose}>
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
@@ -412,14 +392,10 @@ function AdvancedFilters({
                         </select>
                     </Field>
                 ))}
-                <Field label={t('Filtername', 'Filter name')}>
+                <Field label="Filter name">
                     <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
                 </Field>
-                {duplicate && (
-                    <p className="hint">
-                        {t('Dieser Name ist bereits vergeben.', 'This name is already in use.')}
-                    </p>
-                )}
+                {duplicate && <p className="hint">This name is already in use.</p>}
                 {presets.length > 0 && (
                     <ul className="saved-filter-list">
                         {presets.map((p) => (
@@ -427,7 +403,7 @@ function AdvancedFilters({
                                 <span>{p.name}</span>
                                 <Button
                                     className="icon-button"
-                                    aria-label={t('Filter entfernen', 'Remove filter') + ' ' + p.name}
+                                    aria-label={'Remove filter' + ' ' + p.name}
                                     onClick={() =>
                                         updatePresets(presets.filter((item) => item.name !== p.name))
                                     }
@@ -446,10 +422,10 @@ function AdvancedFilters({
                             apply(draft);
                         }}
                     >
-                        {t('Filter speichern', 'Save filter')}
+                        Save filter
                     </Button>
                     <Button variant="primary" type="submit">
-                        {t('Anwenden', 'Apply')}
+                        Apply
                     </Button>
                 </div>
             </form>

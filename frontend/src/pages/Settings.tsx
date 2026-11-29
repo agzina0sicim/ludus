@@ -3,21 +3,20 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { Plus, Pencil, Trash2, Save } from 'lucide-react';
 import { api, resetCsrf } from '../api';
 import { useResource } from '../hooks';
-import { date, dateOnly, timeOnly, useLabel, useLocale } from '../i18n';
+import { date, dateOnly, timeOnly, label } from '../display';
 import { CrudSection, Editor, Fields, payload, type FormField, type Values } from '../forms';
 import { SettingsLayout, SettingsActions } from '../SettingsToolbar';
 import * as schema from '../settings-schema';
-import { useSettingsSections } from '../settings-sections';
+import { settingsSections } from '../settings-sections';
 import { DownloadClientEditor } from './DownloadClientEditor';
 import { ProwlarrSettings } from './ProwlarrSettings';
 import { Action, Badge, Button, Confirm, Empty, ErrorBox, Field, Loading, Modal, useToast } from '../ui';
 import type { Platform, Profile, Row } from '../types';
 
 export default function SettingsPage() {
-    const { t } = useLocale();
     return (
         <section className="admin-page compact-page">
-            <SettingsLayout title={t('Einstellungen', 'Settings')}>
+            <SettingsLayout title="Settings">
                 <Routes>
                     <Route index element={<SettingsDirectory />} />
                     <Route path="media" element={<MediaSettings />} />
@@ -37,10 +36,9 @@ export default function SettingsPage() {
     );
 }
 function SettingsDirectory() {
-    const sections = useSettingsSections();
     return (
         <div className="settings-directory">
-            {sections.map(([slug, name, description]) => (
+            {settingsSections.map(([slug, name, description]) => (
                 <Link key={slug} to={slug}>
                     <h2>{name}</h2>
                     <p>{description}</p>
@@ -50,7 +48,6 @@ function SettingsDirectory() {
     );
 }
 function MediaSettings() {
-    const { t } = useLocale();
     const [monitor, setMonitor] = useState<Row>();
     return (
         <>
@@ -60,38 +57,31 @@ function MediaSettings() {
                 fields={schema.rootFields}
                 defaults={{ name: '', path: '' }}
                 columns={[
-                    { key: 'name', label: t('Name', 'Name') },
-                    { key: 'path', label: t('Pfad', 'Path') },
+                    { key: 'name', label: 'Name' },
+                    { key: 'path', label: 'Path' },
                 ]}
             />
-            <SettingsForm
-                sections={[{ title: t('Import & Benennung', 'Import & naming'), fields: schema.mediaFields }]}
-            />
+            <SettingsForm sections={[{ title: 'Import & naming', fields: schema.mediaFields }]} />
             <CrudSection
-                title={t('Plattformen', 'Platforms')}
+                title="Platforms"
                 endpoint="platforms"
                 fields={schema.platformFields}
                 defaults={schema.platformDefaults}
                 columns={[
-                    { key: 'name', label: t('Name', 'Name') },
-                    { key: 'allowedExtensions', label: t('Dateiendungen', 'Extensions') },
-                    { key: 'monitored', label: t('Überwachung', 'Monitoring') },
+                    { key: 'name', label: 'Name' },
+                    { key: 'allowedExtensions', label: 'Extensions' },
+                    { key: 'monitored', label: 'Monitoring' },
                 ]}
                 extra={(row) => (
                     <Button onClick={() => setMonitor(row)}>
-                        {row.monitored
-                            ? t('Alle deaktivieren', 'Unmonitor all')
-                            : t('Alle überwachen', 'Monitor all')}
+                        {row.monitored ? 'Unmonitor all' : 'Monitor all'}
                     </Button>
                 )}
             />
             {monitor && (
                 <Confirm
-                    title={t('Plattform-Überwachung ändern?', 'Change platform monitoring?')}
-                    text={t(
-                        'Ändert den Überwachungsstatus der Plattform und aller zugehörigen Spiele.',
-                        'Changes monitoring for the platform and all its games.',
-                    )}
+                    title="Change platform monitoring?"
+                    text="Changes monitoring for the platform and all its games."
                     onClose={() => setMonitor(undefined)}
                     onConfirm={() =>
                         api(`platforms/${monitor.id}/monitoring`, {
@@ -111,7 +101,6 @@ type SettingsFormSection = {
 };
 
 function SettingsForm({ sections }: { sections: SettingsFormSection[] }) {
-    const { t, setLocale } = useLocale();
     const formId = useId();
     const data = useResource<Row>('settings');
     const toast = useToast();
@@ -125,7 +114,7 @@ function SettingsForm({ sections }: { sections: SettingsFormSection[] }) {
             <SettingsActions>
                 <Button type="submit" form={formId} disabled={busy || !dirty} busy={busy}>
                     <Save size={20} />
-                    {dirty ? t('Speichern', 'Save') : t('Keine Änderungen', 'No changes')}
+                    {dirty ? 'Save' : 'No changes'}
                 </Button>
             </SettingsActions>
             <ErrorBox error={error || data.error} retry={data.reload} />
@@ -150,14 +139,12 @@ function SettingsForm({ sections }: { sections: SettingsFormSection[] }) {
                                     ...schema.downloadHandlingFields,
                                     ...schema.dateDisplayFields,
                                     ...schema.appearanceFields,
-                                    ...schema.languageFields,
                                 ],
                                 merged,
                             ),
                         });
                         setChanges({});
-                        if ('language' in changes) setLocale(merged.language === 'en' ? 'en' : 'de');
-                        toast(t('Einstellungen gespeichert.', 'Settings saved.'));
+                        toast('Settings saved.');
                     } catch (err) {
                         setError(err);
                     } finally {
@@ -198,18 +185,17 @@ function SettingsForm({ sections }: { sections: SettingsFormSection[] }) {
     );
 }
 function Indexers() {
-    const { t } = useLocale();
     return (
         <>
             <CrudSection
-                title={t('Indexer', 'Indexers')}
+                title="Indexers"
                 cards
                 endpoint="indexers"
                 fields={schema.indexerFields}
                 defaults={schema.indexerDefaults}
                 columns={[
                     { key: 'name', label: 'Name' },
-                    { key: 'kind', label: t('Typ', 'Type') },
+                    { key: 'kind', label: 'Type' },
                     { key: 'baseUrl', label: 'URL' },
                     { key: 'enableRss', label: 'RSS' },
                 ]}
@@ -217,20 +203,15 @@ function Indexers() {
                 canEdit={(row) => row.prowlarrIndexerId == null}
             />
             <ProwlarrSettings />
-            <SettingsForm
-                sections={[
-                    { title: t('Auswahl & RSS', 'Selection & RSS'), fields: schema.indexerPolicyFields },
-                ]}
-            />
+            <SettingsForm sections={[{ title: 'Selection & RSS', fields: schema.indexerPolicyFields }]} />
         </>
     );
 }
 function Clients() {
-    const { t } = useLocale();
     return (
         <>
             <CrudSection
-                title={t('Download-Clients', 'Download clients')}
+                title="Download clients"
                 cards
                 endpoint="download-clients"
                 fields={schema.clientFields}
@@ -254,28 +235,27 @@ function Clients() {
                 defaults={{ host: '', remotePath: '', localPath: '' }}
                 columns={[
                     { key: 'host', label: 'Host' },
-                    { key: 'remotePath', label: t('Remote-Pfad', 'Remote path') },
-                    { key: 'localPath', label: t('Lokaler Pfad', 'Local path') },
+                    { key: 'remotePath', label: 'Remote path' },
+                    { key: 'localPath', label: 'Local path' },
                 ]}
             />
         </>
     );
 }
 function MetadataSettings() {
-    const { t } = useLocale();
     const [systems, setSystems] = useState<{ provider: string; items: { id: number; name: string }[] }>();
     return (
         <>
             <SettingsForm
                 sections={[
                     {
-                        title: t('Metadatensprache', 'Metadata language'),
+                        title: 'Metadata language',
                         fields: schema.metadataLanguageFields,
                     },
                 ]}
             />
             <CrudSection
-                title={t('Metadaten-Provider', 'Metadata providers')}
+                title="Metadata providers"
                 cards
                 endpoint="metadata/providers"
                 fields={schema.providerFields}
@@ -285,7 +265,7 @@ function MetadataSettings() {
                 columns={[
                     { key: 'provider', label: 'Provider' },
                     { key: 'enabled', label: 'Status' },
-                    { key: 'cacheDurationHours', label: t('Cache (Stunden)', 'Cache (hours)') },
+                    { key: 'cacheDurationHours', label: 'Cache (hours)' },
                 ]}
                 testEndpoint={(row) => `metadata/${row.provider}/test`}
                 extra={(row) => (
@@ -297,27 +277,21 @@ function MetadataSettings() {
                             setSystems({ provider: String(row.provider), items });
                         }}
                     >
-                        {t('System-IDs', 'System IDs')}
+                        System IDs
                     </Action>
                 )}
             />
             <div className="panel">
-                <h2>{t('Priorität pro Plattform', 'Priority per platform')}</h2>
+                <h2>Priority per platform</h2>
                 <p className="muted">
-                    {t(
-                        'Primärer Provider, Fallback und System-IDs werden direkt an der Plattform konfiguriert.',
-                        'Configure the primary provider, fallback, and system IDs on each platform.',
-                    )}
+                    Configure the primary provider, fallback, and system IDs on each platform.
                 </p>
                 <Link className="button" to="/settings/media">
-                    {t('Plattformen verwalten', 'Manage platforms')}
+                    Manage platforms
                 </Link>
             </div>
             {systems && (
-                <Modal
-                    title={`${systems.provider} · ${t('System-IDs', 'System IDs')}`}
-                    onClose={() => setSystems(undefined)}
-                >
+                <Modal title={`${systems.provider} · ${'System IDs'}`} onClose={() => setSystems(undefined)}>
                     <div className="table-wrap">
                         <table>
                             <thead>
@@ -342,7 +316,6 @@ function MetadataSettings() {
     );
 }
 function DatSettings() {
-    const { t, locale } = useLocale();
     const toast = useToast();
     const data = useResource<Row[]>('dat-files');
     const platforms = useResource<Platform[]>('platforms');
@@ -354,7 +327,7 @@ function DatSettings() {
     const [remove, setRemove] = useState<Row>();
     return (
         <section className="settings-section">
-            <h2>{t('DAT-Dateien', 'DAT files')}</h2>
+            <h2>DAT files</h2>
             <form
                 className="panel upload-form"
                 onSubmit={async (event) => {
@@ -372,11 +345,8 @@ function DatSettings() {
                         );
                         toast(
                             result.alreadyImported
-                                ? t(
-                                      'Diese DAT-Datei wurde bereits importiert.',
-                                      'This DAT file was already imported.',
-                                  )
-                                : `${result.games} ${t('Spiele', 'games')} · ${result.roms} ROMs`,
+                                ? 'This DAT file was already imported.'
+                                : `${result.games} ${'games'} · ${result.roms} ROMs`,
                         );
                         setFile(undefined);
                         setInputKey((value) => value + 1);
@@ -387,9 +357,9 @@ function DatSettings() {
                     }
                 }}
             >
-                <Field label={t('Plattform', 'Platform')}>
+                <Field label="Platform">
                     <select required value={platform} onChange={(event) => setPlatform(event.target.value)}>
-                        <option value="">{t('Auswählen', 'Select')}</option>
+                        <option value="">Select</option>
                         {platforms.data?.map((item) => (
                             <option key={item.id} value={item.id}>
                                 {item.name}
@@ -397,7 +367,7 @@ function DatSettings() {
                         ))}
                     </select>
                 </Field>
-                <Field label={t('DAT-Datei', 'DAT file')}>
+                <Field label="DAT file">
                     <input
                         key={inputKey}
                         type="file"
@@ -406,7 +376,7 @@ function DatSettings() {
                         onChange={(event) => {
                             const selected = event.target.files?.[0];
                             if (selected && selected.size > 268435456) {
-                                event.target.setCustomValidity(t('Maximal 256 MiB.', 'Maximum 256 MiB.'));
+                                event.target.setCustomValidity('Maximum 256 MiB.');
                                 setFile(undefined);
                             } else {
                                 event.target.setCustomValidity('');
@@ -416,25 +386,25 @@ function DatSettings() {
                     />
                 </Field>
                 <Button variant="primary" type="submit" busy={busy}>
-                    {t('Importieren', 'Import')}
+                    Import
                 </Button>
             </form>
             <ErrorBox error={error || data.error || platforms.error} retry={data.reload} />
             {!data.data && data.loading ? (
                 <Loading />
             ) : data.data?.length === 0 ? (
-                <Empty title={t('Noch keine DAT-Dateien', 'No DAT files yet')} />
+                <Empty title="No DAT files yet" />
             ) : (
                 <div className="table-wrap">
                     <table>
                         <thead>
                             <tr>
                                 <th>Name</th>
-                                <th>{t('Plattform', 'Platform')}</th>
+                                <th>Platform</th>
                                 <th>ROMs</th>
-                                <th>{t('Importiert', 'Imported')}</th>
+                                <th>Imported</th>
                                 <th>Status</th>
-                                <th>{t('Aktionen', 'Actions')}</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -446,10 +416,10 @@ function DatSettings() {
                                     </td>
                                     <td>{platforms.data?.find((p) => p.id === item.platformId)?.name}</td>
                                     <td>{String(item.roms)}</td>
-                                    <td>{date(item.importedAtUtc, locale)}</td>
+                                    <td>{date(item.importedAtUtc)}</td>
                                     <td>
                                         <Badge tone={item.enabled ? 'good' : ''}>
-                                            {item.enabled ? t('Aktiv', 'Enabled') : t('Inaktiv', 'Disabled')}
+                                            {item.enabled ? 'Enabled' : 'Disabled'}
                                         </Badge>
                                     </td>
                                     <td>
@@ -462,13 +432,11 @@ function DatSettings() {
                                                     })
                                                 }
                                             >
-                                                {item.enabled
-                                                    ? t('Deaktivieren', 'Disable')
-                                                    : t('Aktivieren', 'Enable')}
+                                                {item.enabled ? 'Disable' : 'Enable'}
                                             </Action>
                                             <Button
                                                 className="icon-button"
-                                                aria-label={t('DAT entfernen', 'Remove DAT')}
+                                                aria-label="Remove DAT"
                                                 onClick={() => setRemove(item)}
                                             >
                                                 <Trash2 size={17} />
@@ -483,11 +451,8 @@ function DatSettings() {
             )}
             {remove && (
                 <Confirm
-                    title={t('DAT-Datei entfernen?', 'Remove DAT file?')}
-                    text={t(
-                        'Entfernt die Prüfsummen aus der Datenbank. ROM-Dateien bleiben erhalten.',
-                        'Removes checksums from the database. ROM files are retained.',
-                    )}
+                    title="Remove DAT file?"
+                    text="Removes checksums from the database. ROM files are retained."
                     onClose={() => setRemove(undefined)}
                     onConfirm={() => api(`dat-files/${remove.id}`, { method: 'DELETE' })}
                 />
@@ -498,8 +463,6 @@ function DatSettings() {
 type FormatScore = { customFormatId: number; score: number };
 type FormatRule = { field: string; operator: string; value: string; negate: boolean; required: boolean };
 function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
-    const { t } = useLocale();
-    const label = useLabel();
     const profiles = useResource<Profile[]>('profiles');
     const formats = useResource<Row[]>('custom-formats');
     const platforms = useResource<Platform[]>('platforms');
@@ -518,7 +481,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
             <section className="settings-section profiles-section">
                 <div className="section-heading">
                     <div>
-                        <h2>{t('Qualitätsprofile', 'Quality profiles')}</h2>
+                        <h2>Quality profiles</h2>
                     </div>
                     <Button
                         onClick={() =>
@@ -540,7 +503,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                         }
                     >
                         <Plus size={17} />
-                        {t('Profil hinzufügen', 'Add profile')}
+                        Add profile
                     </Button>
                 </div>
                 <ErrorBox error={profiles.error || formats.error} retry={profiles.reload} />
@@ -553,14 +516,14 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                 <div className="actions">
                                     <Button
                                         className="icon-button"
-                                        aria-label={`${t('Bearbeiten', 'Edit')}: ${profile.name}`}
+                                        aria-label={`${'Edit'}: ${profile.name}`}
                                         onClick={() => setEditProfile({ ...profile, formats: scores })}
                                     >
                                         <Pencil size={17} />
                                     </Button>
                                     <Button
                                         className="icon-button"
-                                        aria-label={`${t('Entfernen', 'Remove')}: ${profile.name}`}
+                                        aria-label={`${'Remove'}: ${profile.name}`}
                                         onClick={() =>
                                             setRemove({ path: `profiles/${profile.id}`, name: profile.name })
                                         }
@@ -571,14 +534,14 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                             </div>
                             <dl className="facts">
                                 <div>
-                                    <dt>{t('Plattform', 'Platform')}</dt>
+                                    <dt>Platform</dt>
                                     <dd>
                                         {platforms.data?.find((x) => x.id === profile.platformId)?.name ??
                                             `#${profile.platformId}`}
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt>{t('Minimum', 'Minimum')}</dt>
+                                    <dt>Minimum</dt>
                                     <dd>{profile.minimumScore}</dd>
                                 </div>
                                 <div>
@@ -587,9 +550,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                 </div>
                             </dl>
                             <Badge tone={profile.allowUpgrades ? 'good' : ''}>
-                                {profile.allowUpgrades
-                                    ? t('Upgrades aktiviert', 'Upgrades enabled')
-                                    : t('Upgrades deaktiviert', 'Upgrades disabled')}
+                                {profile.allowUpgrades ? 'Upgrades enabled' : 'Upgrades disabled'}
                             </Badge>
                             <ul className="score-list">
                                 {scores.map((score) => (
@@ -620,7 +581,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                         }
                     >
                         <Plus size={17} />
-                        {t('Format hinzufügen', 'Add format')}
+                        Add format
                     </Button>
                 </div>
                 <div className="table-wrap">
@@ -628,9 +589,9 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                         <thead>
                             <tr>
                                 <th>Name</th>
-                                <th>{t('Verknüpfung', 'Match mode')}</th>
-                                <th>{t('Regeln', 'Rules')}</th>
-                                <th>{t('Aktionen', 'Actions')}</th>
+                                <th>Match mode</th>
+                                <th>Rules</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -643,14 +604,14 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                         <div className="actions">
                                             <Button
                                                 className="icon-button"
-                                                aria-label={`${t('Bearbeiten', 'Edit')}: ${format.name}`}
+                                                aria-label={`${'Edit'}: ${format.name}`}
                                                 onClick={() => setEditFormat({ ...format })}
                                             >
                                                 <Pencil size={17} />
                                             </Button>
                                             <Button
                                                 className="icon-button"
-                                                aria-label={`${t('Entfernen', 'Remove')}: ${format.name}`}
+                                                aria-label={`${'Remove'}: ${format.name}`}
                                                 onClick={() =>
                                                     setRemove({
                                                         path: `custom-formats/${format.id}`,
@@ -670,7 +631,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
             </section>
             {view === 'profiles' && editProfile && (
                 <Editor
-                    title={t('Qualitätsprofil', 'Quality profile')}
+                    title="Quality profile"
                     initial={editProfile}
                     fields={schema.profileFields}
                     onClose={() => setEditProfile(undefined)}
@@ -690,7 +651,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                 >
                     {(values, setValues) => (
                         <div className="rule-editor">
-                            <Field label={t('Plattform', 'Platform')}>
+                            <Field label="Platform">
                                 <select
                                     required
                                     value={String(values.platformId ?? '')}
@@ -699,7 +660,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                     }
                                 >
                                     <option value="" disabled>
-                                        {t('Auswählen', 'Select')}
+                                        Select
                                     </option>
                                     {platforms.data?.map((platform) => (
                                         <option key={platform.id} value={platform.id}>
@@ -708,10 +669,10 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                     ))}
                                 </select>
                             </Field>
-                            <h3>{t('Format-Scores', 'Format scores')}</h3>
+                            <h3>Format scores</h3>
                             {(values.formats as FormatScore[]).map((item, index) => (
                                 <div className="score-editor" key={index}>
-                                    <Field label={t('Format', 'Format')}>
+                                    <Field label="Format">
                                         <select
                                             required
                                             value={item.customFormatId || ''}
@@ -733,7 +694,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                             }
                                         >
                                             <option value="" disabled>
-                                                {t('Auswählen', 'Select')}
+                                                Select
                                             </option>
                                             {formats.data?.map((format) => (
                                                 <option
@@ -770,7 +731,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                         />
                                     </Field>
                                     <Button
-                                        aria-label={t('Format entfernen', 'Remove format')}
+                                        aria-label="Remove format"
                                         onClick={() =>
                                             setValues({
                                                 ...values,
@@ -799,7 +760,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                 }
                             >
                                 <Plus size={17} />
-                                {t('Format hinzufügen', 'Add format')}
+                                Add format
                             </Button>
                         </div>
                     )}
@@ -831,12 +792,12 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                 >
                     {(values, setValues) => (
                         <div className="rule-editor">
-                            <h3>{t('Regeln', 'Rules')}</h3>
+                            <h3>Rules</h3>
                             {(values.rules as FormatRule[]).map((rule, index) => (
                                 <div className="rule-card" key={index}>
                                     <Fields
                                         fields={[
-                                            schema.field('field', 'Feld', 'Field', {
+                                            schema.field('field', 'Field', {
                                                 type: 'select',
                                                 options: [
                                                     'Region',
@@ -850,7 +811,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                                     'TitleId',
                                                 ],
                                             }),
-                                            schema.field('operator', 'Operator', 'Operator', {
+                                            schema.field('operator', 'Operator', {
                                                 type: 'select',
                                                 options: [
                                                     'Equals',
@@ -859,17 +820,12 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                                     'GreaterThanOrEqual',
                                                 ],
                                             }),
-                                            schema.field('value', 'Wert', 'Value', {
+                                            schema.field('value', 'Value', {
                                                 required: true,
                                                 maxLength: 2000,
                                             }),
-                                            schema.field('negate', 'Negieren', 'Negate', { type: 'boolean' }),
-                                            schema.field(
-                                                'required',
-                                                'Zwingend erforderlich',
-                                                'Required match',
-                                                { type: 'boolean' },
-                                            ),
+                                            schema.field('negate', 'Negate', { type: 'boolean' }),
+                                            schema.field('required', 'Required match', { type: 'boolean' }),
                                         ]}
                                         values={rule as unknown as Values}
                                         onChange={(next) =>
@@ -892,7 +848,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                             })
                                         }
                                     >
-                                        {t('Regel entfernen', 'Remove rule')}
+                                        Remove rule
                                     </Button>
                                 </div>
                             ))}
@@ -906,7 +862,7 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
                                 }
                             >
                                 <Plus size={17} />
-                                {t('Regel hinzufügen', 'Add rule')}
+                                Add rule
                             </Button>
                         </div>
                     )}
@@ -914,8 +870,8 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
             )}
             {remove && (
                 <Confirm
-                    title={t('Eintrag entfernen?', 'Remove entry?')}
-                    text={`${remove.name}. ${t('Verknüpfte Spiele oder Profile können diese Aktion verhindern.', 'Linked games or profiles may prevent this action.')}`}
+                    title="Remove entry?"
+                    text={`${remove.name}. ${'Linked games or profiles may prevent this action.'}`}
                     onClose={() => setRemove(undefined)}
                     onConfirm={() => api(remove.path, { method: 'DELETE' })}
                 />
@@ -924,8 +880,6 @@ function ProfileSettings({ view }: { view: 'profiles' | 'formats' }) {
     );
 }
 function ConnectSettings() {
-    const { t } = useLocale();
-    const label = useLabel();
     const toast = useToast();
     const data = useResource<Row[]>('webhooks');
     const [edit, setEdit] = useState<Values>();
@@ -934,7 +888,7 @@ function ConnectSettings() {
         <section className="settings-section">
             <div className="section-heading">
                 <div>
-                    <h2>{t('Benachrichtigungen', 'Notifications')}</h2>
+                    <h2>Notifications</h2>
                 </div>
                 <Button
                     onClick={() =>
@@ -947,24 +901,24 @@ function ConnectSettings() {
                     }
                 >
                     <Plus size={17} />
-                    {t('Webhook hinzufügen', 'Add webhook')}
+                    Add webhook
                 </Button>
             </div>
             <ErrorBox error={data.error} retry={data.reload} />
             {!data.data && data.loading ? (
                 <Loading />
             ) : data.data?.length === 0 ? (
-                <Empty title={t('Noch keine Verbindungen', 'No connections yet')} />
+                <Empty title="No connections yet" />
             ) : (
                 <div className="table-wrap">
                     <table>
                         <thead>
                             <tr>
                                 <th>Name</th>
-                                <th>{t('Typ', 'Type')}</th>
-                                <th>{t('Ereignisse', 'Events')}</th>
+                                <th>Type</th>
+                                <th>Events</th>
                                 <th>Status</th>
-                                <th>{t('Aktionen', 'Actions')}</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -975,7 +929,7 @@ function ConnectSettings() {
                                     <td>{(item.events as string[]).map(label).join(', ')}</td>
                                     <td>
                                         <Badge tone={item.enabled ? 'good' : ''}>
-                                            {item.enabled ? t('Aktiv', 'Enabled') : t('Inaktiv', 'Disabled')}
+                                            {item.enabled ? 'Enabled' : 'Disabled'}
                                         </Badge>
                                     </td>
                                     <td>
@@ -983,26 +937,21 @@ function ConnectSettings() {
                                             <Action
                                                 run={async () => {
                                                     await api(`webhooks/${item.id}/test`, { method: 'POST' });
-                                                    toast(
-                                                        t(
-                                                            'Testnachricht gesendet.',
-                                                            'Test notification sent.',
-                                                        ),
-                                                    );
+                                                    toast('Test notification sent.');
                                                 }}
                                             >
-                                                {t('Testen', 'Test')}
+                                                Test
                                             </Action>
                                             <Button
                                                 className="icon-button"
-                                                aria-label={t('Bearbeiten', 'Edit')}
+                                                aria-label="Edit"
                                                 onClick={() => setEdit(item)}
                                             >
                                                 <Pencil size={17} />
                                             </Button>
                                             <Button
                                                 className="icon-button"
-                                                aria-label={t('Entfernen', 'Remove')}
+                                                aria-label="Remove"
                                                 onClick={() => setRemove(item)}
                                             >
                                                 <Trash2 size={17} />
@@ -1031,7 +980,7 @@ function ConnectSettings() {
                     {(values, setValues) => (
                         <>
                             <fieldset className="events-fieldset">
-                                <legend>{t('Ereignisse', 'Events')}</legend>
+                                <legend>Events</legend>
                                 {['Grabbed', 'Imported', 'ImportFailed', 'Upgraded', 'DownloadFailed'].map(
                                     (event) => (
                                         <label key={event} className="check">
@@ -1055,9 +1004,7 @@ function ConnectSettings() {
                                 )}
                             </fieldset>
                             <details>
-                                <summary>
-                                    {t('Payload für generische Webhooks', 'Generic webhook payload')}
-                                </summary>
+                                <summary>Generic webhook payload</summary>
                                 <pre className="mono">{`{"eventType":"Imported","occurredAtUtc":"2026-11-27T12:00:00Z","game":{"title":"Example"},"release":{"title":"Example (Europe)"}}`}</pre>
                             </details>
                         </>
@@ -1066,7 +1013,7 @@ function ConnectSettings() {
             )}
             {remove && (
                 <Confirm
-                    title={t('Webhook entfernen?', 'Remove webhook?')}
+                    title="Remove webhook?"
                     text={String(remove.name)}
                     onClose={() => setRemove(undefined)}
                     onConfirm={() => api(`webhooks/${remove.id}`, { method: 'DELETE' })}
@@ -1076,13 +1023,12 @@ function ConnectSettings() {
     );
 }
 function GeneralSettings() {
-    const { t } = useLocale();
     return (
         <>
             <SettingsForm
                 sections={[
                     {
-                        title: t('Allgemein & Zeitpläne', 'General & schedules'),
+                        title: 'General & schedules',
                         fields: schema.generalFields,
                     },
                 ]}
@@ -1093,13 +1039,12 @@ function GeneralSettings() {
     );
 }
 function UiSettings() {
-    const { t, locale } = useLocale();
     const example = new Date('2026-11-23T17:45:00Z');
     return (
         <SettingsForm
             sections={[
                 {
-                    title: t('Datumsanzeige', 'Date display'),
+                    title: 'Date display',
                     fields: schema.dateDisplayFields,
                     preview: (values) => {
                         const display = {
@@ -1109,24 +1054,21 @@ function UiSettings() {
                         };
                         return (
                             <div className="panel">
-                                <h3>{t('Vorschau', 'Preview')}</h3>
+                                <h3>Preview</h3>
                                 <p>
-                                    {dateOnly(example, locale, 'short', display)} ·{' '}
-                                    {dateOnly(example, locale, 'long', display)} ·{' '}
-                                    {timeOnly(example, locale, display)}
+                                    {dateOnly(example, 'short', display)} ·{' '}
+                                    {dateOnly(example, 'long', display)} · {timeOnly(example, display)}
                                 </p>
                             </div>
                         );
                     },
                 },
-                { title: t('Darstellung', 'Appearance'), fields: schema.appearanceFields },
-                { title: t('Sprache', 'Language'), fields: schema.languageFields },
+                { title: 'Appearance', fields: schema.appearanceFields },
             ]}
         />
     );
 }
 function SecuritySettings() {
-    const { t } = useLocale();
     const data = useResource<Values>('auth/security');
     const [changes, setChanges] = useState<Values>({});
     const [password, setPassword] = useState('');
@@ -1134,7 +1076,7 @@ function SecuritySettings() {
     const values = { ...data.data, ...changes };
     return (
         <section className="settings-section">
-            <h2>{t('Anmeldung & Reverse Proxy', 'Login & reverse proxy')}</h2>
+            <h2>Login &amp; reverse proxy</h2>
             <ErrorBox error={data.error} retry={data.reload} />
             {data.data ? (
                 <form
@@ -1146,11 +1088,8 @@ function SecuritySettings() {
                 >
                     <Fields fields={schema.securityFields} values={values} onChange={setChanges} />
                     <Field
-                        label={t('Neues Passwort (leer = unverändert)', 'New password (empty = unchanged)')}
-                        hint={t(
-                            'Mindestens 12 Zeichen. Bei neuem Benutzer ist ein neues Passwort erforderlich.',
-                            'At least 12 characters. A new username requires a new password.',
-                        )}
+                        label="New password (empty = unchanged)"
+                        hint="At least 12 characters. A new username requires a new password."
                     >
                         <input
                             type="password"
@@ -1164,7 +1103,7 @@ function SecuritySettings() {
                     </Field>
                     <div className="section-footer">
                         <Button type="submit" variant="primary">
-                            {t('Sicherheitseinstellungen speichern', 'Save security settings')}
+                            Save security settings
                         </Button>
                     </div>
                 </form>
@@ -1173,11 +1112,8 @@ function SecuritySettings() {
             )}
             {confirm && (
                 <Confirm
-                    title={t('Speichern und abmelden?', 'Save and sign out?')}
-                    text={t(
-                        'Alle Browser müssen sich danach neu anmelden. Basic zeigt den nativen Browserdialog und darf nur über HTTPS verwendet werden.',
-                        'All browsers must sign in again. Basic uses the native browser dialog and must only be used over HTTPS.',
-                    )}
+                    title="Save and sign out?"
+                    text="All browsers must sign in again. Basic uses the native browser dialog and must only be used over HTTPS."
                     onClose={() => setConfirm(false)}
                     onConfirm={async () => {
                         await api('auth/security', {
@@ -1194,7 +1130,6 @@ function SecuritySettings() {
     );
 }
 function ApiKeySettings() {
-    const { t } = useLocale();
     const toast = useToast();
     const [key, setKey] = useState('');
     const [confirm, setConfirm] = useState(false);
@@ -1216,12 +1151,12 @@ function ApiKeySettings() {
                             <Action
                                 run={async () => {
                                     await navigator.clipboard.writeText(key);
-                                    toast(t('API-Key kopiert.', 'API key copied.'));
+                                    toast('API key copied.');
                                 }}
                             >
-                                {t('Kopieren', 'Copy')}
+                                Copy
                             </Action>
-                            <Button onClick={() => setKey('')}>{t('Verbergen', 'Hide')}</Button>
+                            <Button onClick={() => setKey('')}>Hide</Button>
                         </>
                     ) : (
                         <Action
@@ -1229,33 +1164,25 @@ function ApiKeySettings() {
                                 setKey((await api<{ apiKey: string }>('auth/api-key')).apiKey);
                             }}
                         >
-                            {t('API-Key anzeigen', 'Show API key')}
+                            Show API key
                         </Action>
                     )}
                     <Button variant="danger" onClick={() => setConfirm(true)}>
-                        {t('API-Key zurücksetzen', 'Reset API key')}
+                        Reset API key
                     </Button>
                 </div>
             </div>
             {confirm && (
                 <Confirm
-                    title={t('API-Key wirklich zurücksetzen?', 'Reset API key?')}
-                    text={t(
-                        'Externe Anwendungen benötigen anschließend den neuen Key.',
-                        'External applications will need the new key.',
-                    )}
+                    title="Reset API key?"
+                    text="External applications will need the new key."
                     onClose={() => setConfirm(false)}
                     onConfirm={async () => {
                         const result = await api<{ apiKey: string }>('auth/api-key/reset', {
                             method: 'POST',
                         });
                         setKey(result.apiKey);
-                        toast(
-                            t(
-                                'Neuer API-Key erstellt. Externe Anwendungen jetzt aktualisieren.',
-                                'New API key created. Update external applications now.',
-                            ),
-                        );
+                        toast('New API key created. Update external applications now.');
                         resetCsrf();
                         window.dispatchEvent(new Event('ludus:unauthorized'));
                     }}

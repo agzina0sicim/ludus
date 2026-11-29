@@ -1,9 +1,9 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Gamepad2, Globe, X } from 'lucide-react';
+import { Gamepad2, X } from 'lucide-react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, login, resetCsrf } from './api';
 import { useResource } from './hooks';
-import { configureDisplaySettings, useLocale } from './i18n';
+import { configureDisplaySettings } from './display';
 import { ShellHeader, SidebarNavigation } from './ShellNavigation';
 import { useRealtime } from './realtime';
 import { Button, ErrorBox, Field, Loading } from './ui';
@@ -28,7 +28,7 @@ class ErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode
 export function App() {
     const session = useResource<Session>('auth/session');
     const [expired, setExpired] = useState(false);
-    const { t } = useLocale();
+
     useEffect(() => {
         const invalidate = () => {
             resetCsrf();
@@ -51,8 +51,8 @@ export function App() {
             fallback={
                 <div className="boot">
                     <Brand />
-                    <p>{t('Die Ansicht konnte nicht geladen werden.', 'This view could not be loaded.')}</p>
-                    <Button onClick={() => location.reload()}>{t('Neu laden', 'Reload')}</Button>
+                    <p>This view could not be loaded.</p>
+                    <Button onClick={() => location.reload()}>Reload</Button>
                 </div>
             }
         >
@@ -95,24 +95,7 @@ function Brand() {
         </div>
     );
 }
-export function LanguageSwitch({ showIcon = false }: { showIcon?: boolean }) {
-    const { locale, setLocale, t } = useLocale();
-    const label = t('Sprache: Deutsch. Zu Englisch wechseln.', 'Language: English. Switch to German.');
-    return (
-        <button
-            className="language"
-            type="button"
-            aria-label={label}
-            title={showIcon ? label : undefined}
-            onClick={() => setLocale(locale === 'de' ? 'en' : 'de')}
-        >
-            {showIcon && <Globe size={16} aria-hidden="true" />}
-            {locale.toUpperCase()}
-        </button>
-    );
-}
 function Login({ onLogin }: { onLogin: () => void }) {
-    const { t } = useLocale();
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [busy, setBusy] = useState(false);
@@ -122,7 +105,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
             <main className="login-panel">
                 <form
                     className="login-content"
-                    aria-label={t('Anmelden', 'Sign in')}
+                    aria-label="Sign in"
                     onSubmit={async (event) => {
                         event.preventDefault();
                         setBusy(true);
@@ -138,7 +121,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
                         }
                     }}
                 >
-                    <Field label={t('Benutzername', 'Username')}>
+                    <Field label="Username">
                         <input
                             autoComplete="username"
                             required
@@ -147,7 +130,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
                             onChange={(event) => setUsername(event.target.value)}
                         />
                     </Field>
-                    <Field label={t('Passwort', 'Password')}>
+                    <Field label="Password">
                         <input
                             type="password"
                             autoComplete="current-password"
@@ -159,7 +142,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
                     </Field>
                     <ErrorBox error={error} />
                     <Button type="submit" variant="primary" className="full" busy={busy}>
-                        {t('Anmelden', 'Sign in')}
+                        Sign in
                     </Button>
                 </form>
             </main>
@@ -168,7 +151,6 @@ function Login({ onLogin }: { onLogin: () => void }) {
 }
 
 function AccountSetup({ onComplete }: { onComplete: () => void }) {
-    const { t } = useLocale();
     const [username, setUsername] = useState('administrator');
     const [password, setPassword] = useState('');
     const [confirmation, setConfirmation] = useState('');
@@ -179,30 +161,17 @@ function AccountSetup({ onComplete }: { onComplete: () => void }) {
             <main className="login-panel setup-panel">
                 <div className="login-top">
                     <Brand />
-                    <LanguageSwitch />
                 </div>
                 <div className="login-content">
-                    <p className="eyebrow">{t('ERSTE EINRICHTUNG', 'INITIAL SETUP')}</p>
-                    <h1>{t('Administratorkonto einrichten', 'Set up administrator account')}</h1>
-                    <p className="muted">
-                        {t(
-                            'Lege die Zugangsdaten für diese neue Ludus-Instanz fest.',
-                            'Create credentials for this new Ludus instance.',
-                        )}
-                    </p>
+                    <p className="eyebrow">INITIAL SETUP</p>
+                    <h1>Set up administrator account</h1>
+                    <p className="muted">Create credentials for this new Ludus instance.</p>
                     <form
                         onSubmit={async (event) => {
                             event.preventDefault();
                             setError(undefined);
                             if (password !== confirmation) {
-                                setError(
-                                    new Error(
-                                        t(
-                                            'Die Passwörter stimmen nicht überein.',
-                                            'The passwords do not match.',
-                                        ),
-                                    ),
-                                );
+                                setError(new Error('The passwords do not match.'));
                                 return;
                             }
                             setBusy(true);
@@ -224,7 +193,7 @@ function AccountSetup({ onComplete }: { onComplete: () => void }) {
                             }
                         }}
                     >
-                        <Field label={t('Benutzername', 'Username')}>
+                        <Field label="Username">
                             <input
                                 autoComplete="username"
                                 required
@@ -233,9 +202,7 @@ function AccountSetup({ onComplete }: { onComplete: () => void }) {
                                 onChange={(event) => setUsername(event.target.value)}
                             />
                         </Field>
-                        <Field
-                            label={t('Passwort (mindestens 12 Zeichen)', 'Password (at least 12 characters)')}
-                        >
+                        <Field label="Password (at least 12 characters)">
                             <input
                                 type="password"
                                 autoComplete="new-password"
@@ -246,7 +213,7 @@ function AccountSetup({ onComplete }: { onComplete: () => void }) {
                                 onChange={(event) => setPassword(event.target.value)}
                             />
                         </Field>
-                        <Field label={t('Passwort wiederholen', 'Confirm password')}>
+                        <Field label="Confirm password">
                             <input
                                 type="password"
                                 autoComplete="new-password"
@@ -259,7 +226,7 @@ function AccountSetup({ onComplete }: { onComplete: () => void }) {
                         </Field>
                         <ErrorBox error={error} />
                         <Button type="submit" variant="primary" className="full" busy={busy}>
-                            {t('Konto erstellen', 'Create account')}
+                            Create account
                         </Button>
                     </form>
                 </div>
@@ -269,24 +236,18 @@ function AccountSetup({ onComplete }: { onComplete: () => void }) {
 }
 
 function LocalAccountSetup() {
-    const { t } = useLocale();
     return (
         <div className="login-screen">
             <main className="login-panel setup-panel">
                 <div className="login-top">
                     <Brand />
-                    <LanguageSwitch />
                 </div>
                 <div className="login-content">
-                    <p className="eyebrow">{t('LOKALE EINRICHTUNG', 'LOCAL SETUP')}</p>
-                    <h1>
-                        {t('Administratorkonto lokal einrichten', 'Set up administrator account locally')}
-                    </h1>
+                    <p className="eyebrow">LOCAL SETUP</p>
+                    <h1>Set up administrator account locally</h1>
                     <p className="muted">
-                        {t(
-                            'Diese aktualisierte Instanz kann nicht im Browser übernommen werden. Stoppe Ludus und führe auf dem Server „Ludus.Api account set“ aus.',
-                            'This upgraded instance cannot be claimed in the browser. Stop Ludus and run “Ludus.Api account set” on the server.',
-                        )}
+                        This upgraded instance cannot be claimed in the browser. Stop Ludus and run “Ludus.Api
+                        account set” on the server.
                     </p>
                 </div>
             </main>
@@ -294,13 +255,11 @@ function LocalAccountSetup() {
     );
 }
 function Shell({ logout }: { logout: () => void }) {
-    const { t, applyDefaultLocale } = useLocale();
     const location = useLocation();
     const [menu, setMenu] = useState(false);
     const [logoutError, setLogoutError] = useState<unknown>();
     const health = useResource<HealthIssue[]>('system/health', 60000);
     const settings = useResource<{
-        language: 'de' | 'en';
         instanceName: string;
         theme: 'Light' | 'Dark' | 'Auto';
         shortDateFormat: string;
@@ -314,12 +273,10 @@ function Shell({ logout }: { logout: () => void }) {
     const liveEvent = useRealtime();
     useEffect(() => {
         if (settings.data) {
-            applyDefaultLocale(settings.data.language);
             document.title = settings.data.instanceName;
             configureDisplaySettings(settings.data);
         }
     }, [
-        settings.data?.language,
         settings.data?.instanceName,
         settings.data?.shortDateFormat,
         settings.data?.longDateFormat,
@@ -387,11 +344,10 @@ function Shell({ logout }: { logout: () => void }) {
     return (
         <div className="app-shell">
             <a className="skip-link" href="#main">
-                {t('Zum Inhalt', 'Skip to content')}
+                Skip to content
             </a>
             <ShellHeader
                 brand={<Brand />}
-                languageSwitch={<LanguageSwitch showIcon />}
                 menuOpen={mobile && menu}
                 openMenu={() => {
                     opener.current = document.activeElement as HTMLElement;
@@ -411,7 +367,7 @@ function Shell({ logout }: { logout: () => void }) {
                 <button
                     className="nav-shade"
                     tabIndex={-1}
-                    aria-label={t('Navigation schließen', 'Close navigation')}
+                    aria-label="Close navigation"
                     onClick={() => setMenu(false)}
                 />
             )}
@@ -423,11 +379,11 @@ function Shell({ logout }: { logout: () => void }) {
                 aria-hidden={mobile && !menu}
                 role={mobile ? 'dialog' : undefined}
                 aria-modal={mobile && menu ? true : undefined}
-                aria-label={mobile ? t('Navigation', 'Navigation') : undefined}
+                aria-label={mobile ? 'Navigation' : undefined}
             >
                 <Button
                     className="mobile-close icon-button"
-                    aria-label={t('Navigation schließen', 'Close navigation')}
+                    aria-label="Close navigation"
                     onClick={() => setMenu(false)}
                 >
                     <X />
@@ -439,10 +395,10 @@ function Shell({ logout }: { logout: () => void }) {
                 {liveEvent && ['scanUpdated', 'importStatus', 'rssUpdated'].includes(liveEvent) && (
                     <div className="live-notice" role="status">
                         {liveEvent === 'scanUpdated'
-                            ? t('Bibliothek-Scan aktualisiert', 'Library scan updated')
+                            ? 'Library scan updated'
                             : liveEvent === 'rssUpdated'
-                              ? t('RSS-Synchronisierung aktualisiert', 'RSS sync updated')
-                              : t('Import-Status aktualisiert', 'Import status updated')}
+                              ? 'RSS sync updated'
+                              : 'Import status updated'}
                     </div>
                 )}
                 <Suspense fallback={<Loading />}>
@@ -459,9 +415,9 @@ function Shell({ logout }: { logout: () => void }) {
                             element={
                                 <div className="empty">
                                     <h1>404</h1>
-                                    <p>{t('Diese Seite gibt es nicht.', 'This page does not exist.')}</p>
+                                    <p>This page does not exist.</p>
                                     <Link className="button primary" to="/">
-                                        {t('Zur Bibliothek', 'Open library')}
+                                        Open library
                                     </Link>
                                 </div>
                             }

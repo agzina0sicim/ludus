@@ -31,7 +31,7 @@ public sealed class ScoringTests
         Assert.Contains(decision.Rejections, x => x.Code == RejectionCode.DemoRejected);
         Assert.Contains(decision.Rejections, x => x.Code == RejectionCode.FormatNotAllowed);
         Assert.Contains(decision.Rejections, x => x.Code == RejectionCode.BelowMinimumScore);
-        Assert.All(decision.Rejections, x => { Assert.NotEmpty(x.MessageDe); Assert.NotEmpty(x.MessageEn); });
+        Assert.All(decision.Rejections, x => Assert.NotEmpty(x.MessageEn));
     }
 
     [Theory]

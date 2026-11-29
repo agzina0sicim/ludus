@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { Library, ListOrdered, LogOut, Menu, Search, Settings, ShieldCheck, User } from 'lucide-react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useLocale } from './i18n';
-import { useSettingsSections } from './settings-sections';
+import { settingsSections } from './settings-sections';
 import { Button } from './ui';
 import type { ReactNode } from 'react';
 
 function HeaderSearch() {
-    const { t } = useLocale();
     const { pathname } = useLocation();
     const [params, setParams] = useSearchParams();
     const navigate = useNavigate();
@@ -33,13 +31,13 @@ function HeaderSearch() {
                 }
             }}
         >
-            <button type="submit" aria-label={t('Suchen', 'Search')}>
+            <button type="submit" aria-label="Search">
                 <Search size={17} />
             </button>
             <input
                 type="search"
-                aria-label={t('Spiele suchen', 'Search games')}
-                placeholder={t('Suchen …', 'Search…')}
+                aria-label="Search games"
+                placeholder="Search…"
                 value={search}
                 onChange={(event) =>
                     inLibrary ? updateLibraryQuery(event.target.value) : setDraft(event.target.value)
@@ -51,18 +49,15 @@ function HeaderSearch() {
 
 export function ShellHeader({
     brand,
-    languageSwitch,
     menuOpen,
     openMenu,
     signOut,
 }: {
     brand: ReactNode;
-    languageSwitch: ReactNode;
     menuOpen: boolean;
     openMenu: () => void;
     signOut: () => void;
 }) {
-    const { t } = useLocale();
     const { pathname } = useLocation();
     return (
         <header className="shell-header" inert={menuOpen}>
@@ -72,22 +67,21 @@ export function ShellHeader({
                     onClick={openMenu}
                     aria-controls="sidebar"
                     aria-expanded={menuOpen}
-                    aria-label={t('Navigation öffnen', 'Open navigation')}
+                    aria-label="Open navigation"
                 >
                     <Menu size={20} />
                 </Button>
-                <Link to="/" className="header-brand" aria-label={t('Ludus Startseite', 'Ludus home')}>
+                <Link to="/" className="header-brand" aria-label="Ludus home">
                     {brand}
                 </Link>
             </div>
             <HeaderSearch key={pathname} />
             <div className="header-tools">
-                {languageSwitch}
                 <button
                     className="account-toggle"
                     type="button"
                     popoverTarget="account-panel"
-                    aria-label={t('Benutzermenü', 'Account menu')}
+                    aria-label="Account menu"
                 >
                     <User size={19} />
                 </button>
@@ -99,7 +93,7 @@ export function ShellHeader({
                         onClick={signOut}
                     >
                         <LogOut size={16} />
-                        {t('Abmelden', 'Sign out')}
+                        Sign out
                     </button>
                 </div>
             </div>
@@ -114,12 +108,10 @@ export function SidebarNavigation({
     healthCount: number;
     closeMenu: () => void;
 }) {
-    const { t } = useLocale();
     const { pathname } = useLocation();
-    const settings = useSettingsSections();
     const system = [
-        ['', t('Status & Zustand', 'Status & health')],
-        ['tasks', t('Aufgaben', 'Tasks')],
+        ['', 'Status & health'],
+        ['tasks', 'Tasks'],
         ['backups', 'Backups'],
         ['logs', 'Logs'],
     ];
@@ -128,7 +120,7 @@ export function SidebarNavigation({
     const inActivity = pathname.startsWith('/activity');
     return (
         <nav
-            aria-label={t('Hauptnavigation', 'Main navigation')}
+            aria-label="Main navigation"
             onClick={(event) => {
                 if (event.target instanceof Element && event.target.closest('a')) closeMenu();
             }}
@@ -136,26 +128,26 @@ export function SidebarNavigation({
             <div className={inLibrary ? 'nav-group current' : 'nav-group'}>
                 <Link to="/" aria-current={pathname === '/' ? 'page' : inLibrary ? 'location' : undefined}>
                     <Library />
-                    {t('Bibliothek', 'Library')}
+                    Library
                 </Link>
                 {inLibrary && (
                     <NavLink className="nav-child" to="/add">
-                        {t('Spiel hinzufügen', 'Add game')}
+                        Add game
                     </NavLink>
                 )}
             </div>
             <div className={inActivity ? 'nav-group current' : 'nav-group'}>
                 <Link to="/activity" aria-current={inActivity ? 'location' : undefined}>
                     <ListOrdered />
-                    {t('Aktivität', 'Activity')}
+                    Activity
                 </Link>
                 {inActivity && (
                     <>
                         <NavLink className="nav-child" end to="/activity">
-                            {t('Warteschlange', 'Queue')}
+                            Queue
                         </NavLink>
                         <NavLink className="nav-child" to="/activity/history">
-                            {t('Verlauf', 'History')}
+                            History
                         </NavLink>
                         <NavLink className="nav-child" to="/activity/blocklist">
                             Blocklist
@@ -166,10 +158,10 @@ export function SidebarNavigation({
             <div className={pathname.startsWith('/settings') ? 'nav-group current' : 'nav-group'}>
                 <NavLink end to="/settings">
                     <Settings />
-                    {t('Einstellungen', 'Settings')}
+                    Settings
                 </NavLink>
                 {pathname.startsWith('/settings') &&
-                    settings.map(([slug, label]) => (
+                    settingsSections.map(([slug, label]) => (
                         <NavLink className="nav-child" key={slug} to={`/settings/${slug}`}>
                             {label}
                         </NavLink>

@@ -4,8 +4,7 @@ namespace Ludus.Domain.Configuration;
 
 public sealed class AppSettings : Entity
 {
-    public string Language { get; set; } = "de";
-    public string MetadataLanguage { get; set; } = "de";
+    public string MetadataLanguage { get; set; } = "en";
     public string InstanceName { get; set; } = "Ludus";
     public string NamingSchema { get; set; } = "{Game Title} ({Year})/{Game Title} ({Region}).{ext}";
     public bool UseCanonicalDatNames { get; set; }

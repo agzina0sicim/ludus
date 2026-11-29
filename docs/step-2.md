@@ -81,7 +81,7 @@ No-Intro-/Redump-Katalogen, einschließlich Mehrdatei-ROM-Sets.
 ## Score, Cutoff und Ablehnungen
 
 Jeder Treffer enthält Score, einzelne Custom-Format-Beiträge und strukturierte
-Gründe mit stabilem Code sowie deutschem und englischem Text. Die Engine prüft
+Gründe mit stabilem Code und englischem Text. Die Engine prüft
 Regionen, Beta/Demo/Proto, Plattform-Endung, Mindestscore, Update-/DLC-Freigaben,
 Identität, Cooldowns und permanente Sperren. Automatische Auswertung berücksichtigt
 Monitoring; eine manuelle Suche bleibt auch bei unüberwachten Spielen möglich.

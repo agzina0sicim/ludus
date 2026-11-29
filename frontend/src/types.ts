@@ -80,7 +80,7 @@ export type Release = {
     score: number;
     accepted: boolean;
     formats: { name: string; score: number }[];
-    rejections: { code: string; messageDe: string; messageEn: string; detail: string | null }[];
+    rejections: { code: string; messageEn: string; detail: string | null }[];
   };
   ticket: string;
 };

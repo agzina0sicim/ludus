@@ -13,7 +13,7 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, mediaUrl, query } from '../api';
 import { useResource } from '../hooks';
-import { bytes, date, useLabel, useLocale } from '../i18n';
+import { bytes, date, label } from '../display';
 import {
     Action,
     Badge,
@@ -40,7 +40,7 @@ import { HistoryTable } from './Activity';
 
 export default function GameDetailsPage() {
     const { id } = useParams();
-    const { t, locale } = useLocale();
+
     const navigate = useNavigate();
     const [tab, setTab] = useState('files');
     const [metadataLanguage, setMetadataLanguage] = useState<string>();
@@ -63,7 +63,7 @@ export default function GameDetailsPage() {
     }, [id]);
     const game = data.data;
     const toast = useToast();
-    if (!/^\d+$/.test(id ?? '')) return <Empty title={t('Ungültiges Spiel', 'Invalid game')} />;
+    if (!/^\d+$/.test(id ?? '')) return <Empty title="Invalid game" />;
     if (!game)
         return (
             <>
@@ -78,17 +78,13 @@ export default function GameDetailsPage() {
     const accent = platform?.accentColor;
     return (
         <section className="game-page compact-page">
-            <div
-                className="view-toolbar game-tools"
-                role="group"
-                aria-label={t('Spielaktionen', 'Game actions')}
-            >
+            <div className="view-toolbar game-tools" role="group" aria-label="Game actions">
                 <div className="actions">
                     {(
                         [
-                            ['files', t('Dateien', 'Files'), FolderOpen],
-                            ['search', t('Interaktive Suche', 'Interactive search'), Search],
-                            ['history', t('Spielverlauf', 'Game history'), History],
+                            ['files', 'Files', FolderOpen],
+                            ['search', 'Interactive search', Search],
+                            ['history', 'Game history', History],
                         ] as const
                     ).map(([value, text, Icon]) => (
                         <Button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>
@@ -100,19 +96,15 @@ export default function GameDetailsPage() {
                 <div className="actions">
                     <Button popoverTarget="game-metadata">
                         <Link2 size={16} />
-                        {t('Metadaten', 'Metadata')}
+                        Metadata
                     </Button>
                     <Button onClick={() => setEdit(true)}>
                         <Pencil size={16} />
-                        {t('Bearbeiten', 'Edit')}
+                        Edit
                     </Button>
-                    <Button
-                        aria-label={t('Spiel entfernen', 'Remove game')}
-                        title={t('Spiel entfernen', 'Remove game')}
-                        onClick={() => setRemove(true)}
-                    >
+                    <Button aria-label="Remove game" title="Remove game" onClick={() => setRemove(true)}>
                         <Trash2 size={16} />
-                        {t('Entfernen', 'Remove')}
+                        Remove
                     </Button>
                 </div>
             </div>
@@ -122,17 +114,17 @@ export default function GameDetailsPage() {
                     popoverTargetAction="hide"
                     onClick={() => setAttach(true)}
                 >
-                    {t('Metadaten verknüpfen', 'Link metadata')}
+                    Link metadata
                 </Button>
                 <Action
                     disabled={!game.metadataReferences.length}
                     run={async () => {
                         await api(`games/${id}/refresh-metadata`, { method: 'POST' });
-                        toast(t('Metadaten aktualisiert.', 'Metadata refreshed.'));
+                        toast('Metadata refreshed.');
                     }}
                 >
                     <RefreshCw size={16} />
-                    {t('Aktualisieren', 'Refresh')}
+                    Refresh
                 </Action>
             </div>
             <ErrorBox error={data.error} retry={data.reload} />
@@ -146,10 +138,10 @@ export default function GameDetailsPage() {
             >
                 <Cover path={game.coverRelativePath} title={game.title} accent={accent} />
                 <div className="game-identity">
-                    <Link to="/">{t('Bibliothek', 'Library')}</Link>
+                    <Link to="/">Library</Link>
                     <h1>{game.title}</h1>
                     {game.availableMetadataLanguages.length > 0 && (
-                        <Field label={t('Metadatenfassung', 'Metadata version')}>
+                        <Field label="Metadata version">
                             <select
                                 value={metadataLanguage ?? game.requestedMetadataLanguage}
                                 onChange={(event) => setMetadataLanguage(event.target.value)}
@@ -166,7 +158,7 @@ export default function GameDetailsPage() {
                         {[
                             platform?.name,
                             game.releaseDateUtc && game.releaseDatePrecision === 'Exact'
-                                ? date(game.releaseDateUtc, locale, 'short')
+                                ? date(game.releaseDateUtc, 'short')
                                 : game.releaseYear,
                             ...game.genres,
                         ]
@@ -175,16 +167,12 @@ export default function GameDetailsPage() {
                     </p>
                     <div className="actions">
                         <Badge value={game.status} />
-                        <Badge>
-                            {game.monitored
-                                ? t('Überwacht', 'Monitored')
-                                : t('Nicht überwacht', 'Unmonitored')}
-                        </Badge>
+                        <Badge>{game.monitored ? 'Monitored' : 'Unmonitored'}</Badge>
                     </div>
                     <dl className="game-facts">
                         {game.developer && (
                             <div>
-                                <dt>{t('Entwickler', 'Developer')}</dt>
+                                <dt>Developer</dt>
                                 <dd>{game.developer}</dd>
                             </div>
                         )}
@@ -196,7 +184,7 @@ export default function GameDetailsPage() {
                         )}
                         {profile && (
                             <div>
-                                <dt>{t('Profil / Cutoff', 'Profile / cutoff')}</dt>
+                                <dt>Profile / cutoff</dt>
                                 <dd>
                                     {profile.name} · {score ?? '—'} / {profile.upgradeUntilScore}
                                 </dd>
@@ -204,7 +192,7 @@ export default function GameDetailsPage() {
                         )}
                         {(game.serials.length > 0 || game.baseTitleId) && (
                             <div>
-                                <dt>{t('Spielkennung', 'Game identifiers')}</dt>
+                                <dt>Game identifiers</dt>
                                 <dd className="mono">
                                     {[...game.serials, game.baseTitleId].filter(Boolean).join(' · ')}
                                 </dd>
@@ -216,12 +204,10 @@ export default function GameDetailsPage() {
             <div className="detail-body">
                 {game.description && (
                     <section className="game-overview">
-                        <h2>{t('Beschreibung', 'Overview')}</h2>
+                        <h2>Overview</h2>
                         <p className="hint">
-                            {t('Titel', 'Title')}:{' '}
-                            {(game.titleLanguage ?? t('unbekannt', 'unknown')).toUpperCase()} ·{' '}
-                            {t('Beschreibung', 'Description')}:{' '}
-                            {(game.descriptionLanguage ?? t('unbekannt', 'unknown')).toUpperCase()}
+                            Title: {(game.titleLanguage ?? 'unknown').toUpperCase()} · Description:{' '}
+                            {(game.descriptionLanguage ?? 'unknown').toUpperCase()}
                         </p>
                         <p>{game.description}</p>
                     </section>
@@ -229,10 +215,10 @@ export default function GameDetailsPage() {
                 <section key={game.id}>
                     <h2>
                         {tab === 'history'
-                            ? t('Spielverlauf', 'Game history')
+                            ? 'Game history'
                             : tab === 'search'
-                              ? t('Interaktive Suche', 'Interactive search')
-                              : t('Dateien & Verifikation', 'Files & verification')}
+                              ? 'Interactive search'
+                              : 'Files & verification'}
                     </h2>
                     {tab === 'history' ? (
                         <HistoryTable gameId={game.id} />
@@ -240,15 +226,12 @@ export default function GameDetailsPage() {
                         <InteractiveSearch gameId={game.id} />
                     ) : !game.files.length ? (
                         <Empty
-                            title={t('Noch keine ROM vorhanden', 'No ROM yet')}
-                            text={t(
-                                'Starte eine interaktive Suche oder scanne deine vorhandene Bibliothek.',
-                                'Run an interactive search or scan your existing library.',
-                            )}
+                            title="No ROM yet"
+                            text="Run an interactive search or scan your existing library."
                         >
                             <Button onClick={() => setTab('search')}>
                                 <Search size={18} />
-                                {t('Releases suchen', 'Search releases')}
+                                Search releases
                             </Button>
                         </Empty>
                     ) : (
@@ -260,11 +243,8 @@ export default function GameDetailsPage() {
             {attach && <AttachMetadata game={game} onClose={() => setAttach(false)} />}
             {remove && (
                 <Confirm
-                    title={t('Spiel entfernen?', 'Remove game?')}
-                    text={t(
-                        'Entfernt das Spiel und seine Dateizuordnungen aus Ludus. ROM-Dateien bleiben auf dem Datenträger erhalten.',
-                        'Removes the game and its file records from Ludus. ROM files remain on disk.',
-                    )}
+                    title="Remove game?"
+                    text="Removes the game and its file records from Ludus. ROM files remain on disk."
                     onClose={() => setRemove(false)}
                     onConfirm={async () => {
                         await api(`games/${id}`, { method: 'DELETE' });
@@ -277,8 +257,6 @@ export default function GameDetailsPage() {
 }
 
 function GameFiles({ files }: { files: GameFile[] }) {
-    const label = useLabel();
-    const { t } = useLocale();
     const groups = new Map<string, GameFile[]>();
     for (const file of files) {
         const group = groups.get(file.contentKind);
@@ -297,8 +275,7 @@ function GameFiles({ files }: { files: GameFile[] }) {
                             open={kind === 'Base' || groups.size === 1}
                         >
                             <summary>
-                                {kind === 'Update' ? t('Updates', 'Updates') : label(kind)}{' '}
-                                <span>({items.length})</span>
+                                {kind === 'Update' ? 'Updates' : label(kind)} <span>({items.length})</span>
                             </summary>
                             {items.map((file) => (
                                 <FileRow key={file.id} file={file} />
@@ -312,7 +289,6 @@ function GameFiles({ files }: { files: GameFile[] }) {
 }
 
 function FileRow({ file }: { file: GameFile }) {
-    const { t, locale } = useLocale();
     return (
         <article className="file-row">
             <div className="file-heading">
@@ -320,8 +296,8 @@ function FileRow({ file }: { file: GameFile }) {
                     <h3>{file.originalFileName}</h3>
                     <div className="file-meta">
                         <Badge value={file.verificationStatus} />
-                        {file.missing && <Badge tone="bad">{t('Datei fehlt', 'File missing')}</Badge>}
-                        <span>{bytes(file.size, locale)}</span>
+                        {file.missing && <Badge tone="bad">File missing</Badge>}
+                        <span>{bytes(file.size)}</span>
                         {file.regions.length > 0 && <span>{file.regions.join(', ')}</span>}
                     </div>
                 </div>
@@ -339,17 +315,17 @@ function FileRow({ file }: { file: GameFile }) {
                     }}
                 >
                     <Download size={17} />
-                    {t('Herunterladen', 'Download')}
+                    Download
                 </Action>
             </div>
             <details>
-                <summary>{t('Prüfsummen anzeigen', 'Show checksums')}</summary>
+                <summary>Show checksums</summary>
                 <p className="mono break-all">{file.relativePath}</p>
                 <div className="file-meta">
                     <Badge value={file.role} />
                     <span>Score {file.score}</span>
                     {file.discNumber != null && <span>Disc {file.discNumber}</span>}
-                    <span>{date(file.importedAtUtc, locale)}</span>
+                    <span>{date(file.importedAtUtc)}</span>
                     {file.languages?.join(', ')}
                 </div>
                 <dl className="hashes">
@@ -365,7 +341,6 @@ function FileRow({ file }: { file: GameFile }) {
     );
 }
 function EditGame({ game, onClose }: { game: GameDetails; onClose: () => void }) {
-    const { t } = useLocale();
     const roots = useResource<RootFolder[]>('root-folders');
     const profiles = useResource<Profile[]>('profiles');
     const [draft, setDraft] = useState({
@@ -377,7 +352,7 @@ function EditGame({ game, onClose }: { game: GameDetails; onClose: () => void })
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<unknown>();
     return (
-        <Modal title={t('Spiel bearbeiten', 'Edit game')} onClose={onClose} busy={busy}>
+        <Modal title="Edit game" onClose={onClose} busy={busy}>
             <form
                 onSubmit={async (event) => {
                     event.preventDefault();
@@ -392,7 +367,7 @@ function EditGame({ game, onClose }: { game: GameDetails; onClose: () => void })
                     }
                 }}
             >
-                <Field label={t('Titel', 'Title')}>
+                <Field label="Title">
                     <input
                         required
                         maxLength={512}
@@ -402,14 +377,7 @@ function EditGame({ game, onClose }: { game: GameDetails; onClose: () => void })
                 </Field>
                 <Field
                     label="Root Folder"
-                    hint={
-                        game.files.length
-                            ? t(
-                                  'Bei vorhandenen Dateizuordnungen bleibt der Root Folder fest.',
-                                  'Root folder is fixed while file records exist.',
-                              )
-                            : undefined
-                    }
+                    hint={game.files.length ? 'Root folder is fixed while file records exist.' : undefined}
                 >
                     <select
                         value={draft.rootFolderId}
@@ -423,7 +391,7 @@ function EditGame({ game, onClose }: { game: GameDetails; onClose: () => void })
                         ))}
                     </select>
                 </Field>
-                <Field label={t('Qualitätsprofil', 'Quality profile')}>
+                <Field label="Quality profile">
                     <select
                         value={draft.qualityProfileId}
                         onChange={(event) =>
@@ -445,15 +413,15 @@ function EditGame({ game, onClose }: { game: GameDetails; onClose: () => void })
                         checked={draft.monitored}
                         onChange={(event) => setDraft({ ...draft, monitored: event.target.checked })}
                     />
-                    {t('Überwacht', 'Monitored')}
+                    Monitored
                 </label>
                 <ErrorBox error={error || roots.error || profiles.error} />
                 <div className="dialog-actions">
                     <Button disabled={busy} onClick={onClose}>
-                        {t('Abbrechen', 'Cancel')}
+                        Cancel
                     </Button>
                     <Button type="submit" variant="primary" busy={busy}>
-                        {t('Speichern', 'Save')}
+                        Save
                     </Button>
                 </div>
             </form>
@@ -461,19 +429,13 @@ function EditGame({ game, onClose }: { game: GameDetails; onClose: () => void })
     );
 }
 function AttachMetadata({ game, onClose }: { game: GameDetails; onClose: () => void }) {
-    const { t } = useLocale();
     const [provider, setProvider] = useState(game.metadataReferences[0]?.provider ?? 'Igdb');
     const [externalId, setExternalId] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<unknown>();
     return (
-        <Modal title={t('Metadaten verknüpfen', 'Link metadata')} onClose={onClose} busy={busy}>
-            <p className="muted">
-                {t(
-                    'Gib die Spiel-ID des Providers an. Beschreibung und Cover werden geladen.',
-                    'Enter the provider’s game ID to load its description and cover.',
-                )}
-            </p>
+        <Modal title="Link metadata" onClose={onClose} busy={busy}>
+            <p className="muted">Enter the provider’s game ID to load its description and cover.</p>
             <form
                 onSubmit={async (event) => {
                     event.preventDefault();
@@ -497,7 +459,7 @@ function AttachMetadata({ game, onClose }: { game: GameDetails; onClose: () => v
                         <option value="ScreenScraper">ScreenScraper.fr</option>
                     </select>
                 </Field>
-                <Field label={t('Externe Spiel-ID', 'External game ID')}>
+                <Field label="External game ID">
                     <input
                         required
                         maxLength={128}
@@ -508,10 +470,10 @@ function AttachMetadata({ game, onClose }: { game: GameDetails; onClose: () => v
                 <ErrorBox error={error} />
                 <div className="dialog-actions">
                     <Button disabled={busy} onClick={onClose}>
-                        {t('Abbrechen', 'Cancel')}
+                        Cancel
                     </Button>
                     <Button type="submit" variant="primary" busy={busy}>
-                        {t('Verknüpfen', 'Link')}
+                        Link
                     </Button>
                 </div>
             </form>
@@ -519,7 +481,6 @@ function AttachMetadata({ game, onClose }: { game: GameDetails; onClose: () => v
     );
 }
 export function InteractiveSearch({ gameId }: { gameId: number }) {
-    const { t, locale } = useLocale();
     const toast = useToast();
     const [data, setData] = useState<SearchResults>();
     const [busy, setBusy] = useState(false);
@@ -528,10 +489,7 @@ export function InteractiveSearch({ gameId }: { gameId: number }) {
         <>
             <div className="section-heading">
                 <p className="muted">
-                    {t(
-                        'Alle Releases, einschließlich abgelehnter Treffer. Such-Tickets sind 10 Minuten gültig.',
-                        'All releases, including rejected results. Search tickets are valid for 10 minutes.',
-                    )}
+                    All releases, including rejected results. Search tickets are valid for 10 minutes.
                 </p>
                 <Button
                     busy={busy}
@@ -549,27 +507,18 @@ export function InteractiveSearch({ gameId }: { gameId: number }) {
                     }}
                 >
                     <Search size={17} />
-                    {t('Releases suchen', 'Search releases')}
+                    Search releases
                 </Button>
             </div>
             <ErrorBox error={error} />
             {data && data.failures.length > 0 && (
                 <div className="notice warning">
-                    {t(
-                        'Einige Indexer konnten nicht abgefragt werden:',
-                        'Some indexers could not be queried:',
-                    )}{' '}
+                    Some indexers could not be queried:{' '}
                     {data.failures.map((item) => `#${item.indexerId} ${item.code ?? ''}`).join(', ')}
                 </div>
             )}
-            {data?.truncated && (
-                <div className="notice warning">
-                    {t('Die Ergebnismenge wurde begrenzt.', 'The result set was truncated.')}
-                </div>
-            )}
-            {data?.releases.length === 0 && (
-                <Empty title={t('Keine Releases gefunden', 'No releases found')} />
-            )}
+            {data?.truncated && <div className="notice warning">The result set was truncated.</div>}
+            {data?.releases.length === 0 && <Empty title="No releases found" />}
             {data && data.releases.length > 0 && (
                 <div className="table-wrap">
                     <table>
@@ -577,10 +526,10 @@ export function InteractiveSearch({ gameId }: { gameId: number }) {
                             <tr>
                                 <th>Release</th>
                                 <th>Score</th>
-                                <th>{t('Größe', 'Size')}</th>
-                                <th>{t('Quelle', 'Source')}</th>
-                                <th>{t('Bewertung', 'Decision')}</th>
-                                <th>{t('Aktion', 'Action')}</th>
+                                <th>Size</th>
+                                <th>Source</th>
+                                <th>Decision</th>
+                                <th>Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -589,7 +538,7 @@ export function InteractiveSearch({ gameId }: { gameId: number }) {
                                     <td className="title-cell">
                                         {item.release.title}
                                         <small>
-                                            {date(item.release.publishedAtUtc, locale)} ·{' '}
+                                            {date(item.release.publishedAtUtc)} ·{' '}
                                             {item.parsed.regions.join(', ')} · {item.parsed.extension}
                                         </small>
                                     </td>
@@ -597,7 +546,7 @@ export function InteractiveSearch({ gameId }: { gameId: number }) {
                                         <strong className="score">{item.decision.score}</strong>
                                         {item.decision.formats.length > 0 && (
                                             <details>
-                                                <summary>{t('Formate', 'Formats')}</summary>
+                                                <summary>Formats</summary>
                                                 {item.decision.formats.map((format, i) => (
                                                     <p key={i}>
                                                         {format.name}: {format.score > 0 ? '+' : ''}
@@ -607,7 +556,7 @@ export function InteractiveSearch({ gameId }: { gameId: number }) {
                                             </details>
                                         )}
                                     </td>
-                                    <td>{bytes(item.release.size, locale)}</td>
+                                    <td>{bytes(item.release.size)}</td>
                                     <td>
                                         {item.release.protocol}
                                         <small>
@@ -616,28 +565,21 @@ export function InteractiveSearch({ gameId }: { gameId: number }) {
                                     </td>
                                     <td>
                                         {item.decision.accepted ? (
-                                            <Badge tone="good">{t('Akzeptiert', 'Accepted')}</Badge>
+                                            <Badge tone="good">Accepted</Badge>
                                         ) : (
                                             <details className="rejections">
                                                 <summary
                                                     title={item.decision.rejections
-                                                        .map((reason) =>
-                                                            locale === 'de'
-                                                                ? reason.messageDe
-                                                                : reason.messageEn,
-                                                        )
+                                                        .map((reason) => reason.messageEn)
                                                         .join('\n')}
                                                 >
                                                     <AlertCircle size={19} />
-                                                    {t('Abgelehnt', 'Rejected')} (
-                                                    {item.decision.rejections.length})
+                                                    Rejected ({item.decision.rejections.length})
                                                 </summary>
                                                 <ul>
                                                     {item.decision.rejections.map((reason, i) => (
                                                         <li key={i}>
-                                                            {locale === 'de'
-                                                                ? reason.messageDe
-                                                                : reason.messageEn}
+                                                            {reason.messageEn}
                                                             {reason.detail && <small>{reason.detail}</small>}
                                                         </li>
                                                     ))}
@@ -653,11 +595,11 @@ export function InteractiveSearch({ gameId }: { gameId: number }) {
                                                     method: 'POST',
                                                     body: { ticket: item.ticket },
                                                 });
-                                                toast(t('Download gestartet.', 'Download started.'));
+                                                toast('Download started.');
                                             }}
                                         >
                                             <Download size={17} />
-                                            {t('Laden', 'Grab')}
+                                            Grab
                                         </Action>
                                     </td>
                                 </tr>

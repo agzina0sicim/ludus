@@ -20,14 +20,14 @@ Die Oberfläche verwendet React, TypeScript, React Router, Vite, Tailwind CSS un
 | `/settings/clients` | qBittorrent/Transmission/SABnzbd, Completed Download Handling, getrennte Ersatzsuche, Kategorie `ludus`, Bereinigung und Remote Path Mappings |
 | `/settings/metadata` | Bevorzugte Metadatensprache, verschlüsselte Provider-Zugangsdaten, Cache-Dauer, Verbindungstest und System-ID-Liste |
 | `/settings/connect` | Mehrere Discord-/Gotify-/Telegram-/generische Webhooks, Ereignisauswahl und Testnachricht |
-| `/settings/ui` | Kurze/lange Datums- und Zeitformate, Light/Dark/Auto sowie Deutsch/Englisch |
+| `/settings/ui` | Kurze/lange Datums- und Zeitformate sowie Light/Dark/Auto |
 | `/settings/general` | Allgemeine Einstellungen, Forms-/Basic-Login, private Proxy-Netze sowie Integrations-API-Key-Anzeige und -Reset |
 | `/system` | Systeminformationen und Health-Warnungen |
 | `/system/tasks` | Aufgaben aktivieren/deaktivieren, manuell starten und Ausführungsverlauf |
 | `/system/backups` | Erstellen, herunterladen, validiert importieren, löschen und Wiederherstellung vorbereiten |
 | `/system/logs` | Logdatei-/Level-/Textfilter, optionale Aktualisierung und bereinigtes Diagnose-ZIP |
 
-Die Oberfläche ist deutsch/englisch übersetzbar. Die gespeicherte UI-Sprache ist von der bevorzugten Metadatensprache getrennt. Technische Werte wie Release-Namen, Provider-Bezeichnungen und Original-Logs werden unverändert angezeigt.
+Die Oberfläche verwendet Englisch. Die bevorzugte Metadatensprache wird unter **Metadata** eingestellt. Technische Werte wie Release-Namen, Provider-Bezeichnungen und Original-Logs werden unverändert angezeigt.
 
 ## Anmeldung und Secrets
 

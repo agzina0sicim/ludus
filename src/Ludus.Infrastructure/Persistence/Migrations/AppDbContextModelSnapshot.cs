@@ -371,10 +371,6 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Language")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
                     b.Property<int>("LibraryScanIntervalHours")
                         .HasColumnType("INTEGER");
 
@@ -466,9 +462,9 @@ namespace Ludus.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_AppSettings_Intervals", "\"RssIntervalMinutes\" >= 1 AND \"MinimumAgeMinutes\" >= 0 AND \"DownloadRefreshIntervalSeconds\" >= 5 AND \"LibraryScanIntervalHours\" >= 1 AND \"HealthCheckIntervalMinutes\" >= 1 AND \"BackupIntervalHours\" >= 1");
 
-                            t.HasCheckConstraint("CK_AppSettings_Language", "\"Language\" IN ('de', 'en') AND length(trim(\"MetadataLanguage\")) BETWEEN 2 AND 16");
-
                             t.HasCheckConstraint("CK_AppSettings_MediaLifetime", "\"MediaLinkLifetimeSeconds\" BETWEEN 30 AND 3600");
+
+                            t.HasCheckConstraint("CK_AppSettings_MetadataLanguage", "length(trim(\"MetadataLanguage\")) BETWEEN 2 AND 16");
 
                             t.HasCheckConstraint("CK_AppSettings_Permissions", "\"FilePermissions\" GLOB '0[0-7][0-7][0-7]' AND \"DirectoryPermissions\" GLOB '0[0-7][0-7][0-7]'");
 

@@ -56,7 +56,7 @@ public sealed class DatabaseTests
         {
             var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var settings = await database.AppSettings.SingleAsync();
-            settings.Language = "en";
+            settings.MetadataLanguage = "fr";
             var profile = await database.QualityProfiles.SingleAsync();
             profile.UpgradeUntilScore = 250;
             var security = await database.SecuritySettings.SingleAsync();
@@ -72,7 +72,7 @@ public sealed class DatabaseTests
         await fixture.InitializeAsync();
         await using var secondScope = fixture.CreateScope();
         var reopened = secondScope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.Equal("en", (await reopened.AppSettings.SingleAsync()).Language);
+        Assert.Equal("fr", (await reopened.AppSettings.SingleAsync()).MetadataLanguage);
         Assert.Equal(250, (await reopened.QualityProfiles.SingleAsync()).UpgradeUntilScore);
         var reopenedSecurity = await reopened.SecuritySettings.SingleAsync();
         Assert.Equal(apiKey, fixture.Secrets.Unprotect(reopenedSecurity.ApiKey));

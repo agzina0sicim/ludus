@@ -94,7 +94,7 @@ public sealed class AccountCommandTests
             using var runningInstance = new InstanceLock(paths);
             var console = new FakeAccountConsole("admin", "correct horse battery", "correct horse battery");
             Assert.Equal(1, await AccountCommand.RunAsync(services, paths, console));
-            Assert.Contains("Stoppe den Ludus-Dienst", console.Output, StringComparison.Ordinal);
+            Assert.Contains("Stop the Ludus service", console.Output, StringComparison.Ordinal);
         }
         finally
         {

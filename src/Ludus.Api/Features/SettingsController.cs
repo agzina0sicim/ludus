@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ludus.Api.Features;
 
-public sealed record SettingsRequest([Required, RegularExpression("^(de|en)$")] string Language,
-    [Required, RegularExpression("^[a-z]{2}(-[A-Z]{2})?$")] string MetadataLanguage, [Required, MaxLength(128)] string InstanceName,
+public sealed record SettingsRequest([Required, RegularExpression("^[a-z]{2}(-[A-Z]{2})?$")] string MetadataLanguage,
+    [Required, MaxLength(128)] string InstanceName,
     [Required, MaxLength(512)] string NamingSchema, bool UseCanonicalDatNames, bool PreferHardlinks, bool RenameFiles,
     bool CreateEmptyFolders, bool DeleteEmptyFolders, bool SkipFreeSpaceCheck, [Range(0, long.MaxValue)] long MinimumFreeSpaceBytes,
     [Required, RegularExpression("^0[0-7]{3}$")] string FilePermissions, [Required, RegularExpression("^0[0-7]{3}$")] string DirectoryPermissions,

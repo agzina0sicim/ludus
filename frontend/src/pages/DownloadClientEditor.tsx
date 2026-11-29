@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ApiError, api } from '../api';
 import { Editor, payload, type Values } from '../forms';
-import { useLabel, useLocale } from '../i18n';
+import { label } from '../display';
 import { clientFields, clientKinds, qBittorrentFields } from '../settings-schema';
 import { Button, Modal } from '../ui';
 
@@ -14,13 +14,9 @@ export function DownloadClientEditor({
     onClose: () => void;
     onSave: (values: Values) => Promise<unknown>;
 }) {
-    const { t } = useLocale();
-    const label = useLabel();
     const existing = initial.id !== undefined;
     const [kind, setKind] = useState(existing ? String(initial.kind) : '');
-    const title = existing
-        ? t('Download-Client bearbeiten', 'Edit download client')
-        : t('Download-Client hinzufügen', 'Add download client');
+    const title = existing ? 'Edit download client' : 'Add download client';
 
     if (!kind) {
         return (

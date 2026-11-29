@@ -453,19 +453,6 @@
     margin-left: auto;
     padding-left: 12px;
   }
-  .header-tools .language {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    height: 36px;
-    padding: 0 7px;
-    border-color: transparent;
-    color: #b7c1cb;
-    font-size: 12px;
-    line-height: 1;
-  }
-  .header-tools .language:hover,
   .account-toggle:hover {
     background: #30363e;
     border-radius: 5px;
@@ -548,15 +535,6 @@
     text-align: center;
     font-size: 14px;
     font-weight: 700;
-  }
-  .language {
-    border: 1px solid #454c54;
-    background: transparent;
-    color: #c1c8d1;
-    border-radius: 5px;
-    font-size: 14px;
-    font-weight: 600;
-    padding: 6px 10px;
   }
   .main-content {
     min-width: 0;

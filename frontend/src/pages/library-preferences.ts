@@ -1,27 +1,27 @@
 export type View = 'grid' | 'table' | 'overview';
 export const columnNames = {
-  platform: ['Plattform', 'Platform'],
-  year: ['Jahr', 'Year'],
-  status: ['Status', 'Status'],
-  monitored: ['Überwacht', 'Monitored'],
-  files: ['Dateien', 'Files'],
-} satisfies Record<string, [string, string]>;
+  platform: 'Platform',
+  year: 'Year',
+  status: 'Status',
+  monitored: 'Monitored',
+  files: 'Files',
+} satisfies Record<string, string>;
 export type Column = keyof typeof columnNames;
 export const columns = Object.keys(columnNames) as Column[];
 export const sortNames = {
-  title: ['Titel', 'Title'],
+  title: 'Title',
   platform: columnNames.platform,
-  year: ['Erscheinungsjahr', 'Release year'],
+  year: 'Release year',
   status: columnNames.status,
-  files: ['Dateianzahl', 'File count'],
-} satisfies Record<string, [string, string]>;
+  files: 'File count',
+} satisfies Record<string, string>;
 export type Sort = keyof typeof sortNames;
 export const posterNames = {
-  title: ['Titel', 'Title'],
-  platform: ['Plattform und Jahr', 'Platform and year'],
-  monitored: ['Überwachungsstatus', 'Monitoring status'],
-  statusText: ['Text im Statusstreifen', 'Status bar text'],
-} satisfies Record<string, [string, string]>;
+  title: 'Title',
+  platform: 'Platform and year',
+  monitored: 'Monitoring status',
+  statusText: 'Status bar text',
+} satisfies Record<string, string>;
 export type PosterField = keyof typeof posterNames;
 const defaults = {
   size: 'medium' as 'small' | 'medium' | 'large',

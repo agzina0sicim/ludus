@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { AlertCircle, Check, Gamepad2, LoaderCircle, X } from 'lucide-react';
 import { ApiError, api, mediaUrl } from './api';
-import { useLabel, useLocale } from './i18n';
+import { label } from './display';
 import type { MediaLink } from './types';
 
 export function Button({
@@ -70,49 +70,26 @@ export function Empty({ title, text, children }: { title: string; text?: string;
     );
 }
 export function Loading() {
-    const { t } = useLocale();
     return (
         <div className="loading" role="status">
             <LoaderCircle className="spin" size={21} />
-            {t('Wird geladen …', 'Loading…')}
+            Loading…
         </div>
     );
 }
 export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
-    const { t } = useLocale();
     if (!error) return null;
-    let message = t(
-        'Die Anfrage ist fehlgeschlagen. Bitte erneut versuchen.',
-        'The request failed. Please try again.',
-    );
+    let message = 'The request failed. Please try again.';
     if (error instanceof ApiError) {
-        if (error.status === 401)
-            message = t(
-                'Anmeldung fehlgeschlagen oder Sitzung abgelaufen.',
-                'Login failed or session expired.',
-            );
+        if (error.status === 401) message = 'Login failed or session expired.';
         else if (error.status === 409)
-            message = t(
-                'Die Aktion ist im aktuellen Zustand nicht möglich. Prüfe laufende Aufgaben und verknüpfte Einträge.',
-                'This action conflicts with the current state. Check running tasks and linked records.',
-            );
-        else if (error.status === 400)
-            message = t(
-                'Bitte Eingaben und Konfiguration prüfen.',
-                'Please check the inputs and configuration.',
-            );
-        else if (error.status === 429)
-            message = t('Zu viele Anfragen. Bitte etwas warten.', 'Too many requests. Please wait a moment.');
+            message = 'This action conflicts with the current state. Check running tasks and linked records.';
+        else if (error.status === 400) message = 'Please check the inputs and configuration.';
+        else if (error.status === 429) message = 'Too many requests. Please wait a moment.';
         else if (error.status === 502 || error.status === 503)
-            message = t(
-                'Ein Dienst ist nicht erreichbar. Prüfe den Systemstatus und die Zugangsdaten.',
-                'A service is unavailable. Check system health and credentials.',
-            );
+            message = 'A service is unavailable. Check system health and credentials.';
         else if (error.status === 404)
-            message = t(
-                'Der Eintrag oder das Such-Ticket ist nicht mehr verfügbar. Bitte aktualisieren.',
-                'The record or search ticket is no longer available. Please refresh.',
-            );
+            message = 'The record or search ticket is no longer available. Please refresh.';
     }
     return (
         <div className="notice error" role="alert">
@@ -126,12 +103,11 @@ export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void 
                     </small>
                 )}
             </div>
-            {retry && <Button onClick={retry}>{t('Erneut versuchen', 'Retry')}</Button>}
+            {retry && <Button onClick={retry}>Retry</Button>}
         </div>
     );
 }
 export function Badge({ value, children, tone }: { value?: string; children?: ReactNode; tone?: string }) {
-    const label = useLabel();
     const color =
         tone ??
         (['Available', 'VerifiedGoodDump', 'Succeeded', 'Imported'].includes(value ?? '')
@@ -158,7 +134,6 @@ export function Modal({
     wide?: boolean;
     className?: string;
 }) {
-    const { t } = useLocale();
     const ref = useRef<HTMLDialogElement>(null);
     const titleId = useId();
     useEffect(() => {
@@ -180,12 +155,7 @@ export function Modal({
         >
             <div className="dialog-heading">
                 <h2 id={titleId}>{title}</h2>
-                <Button
-                    className="icon-button"
-                    aria-label={t('Schließen', 'Close')}
-                    disabled={busy}
-                    onClick={onClose}
-                >
+                <Button className="icon-button" aria-label="Close" disabled={busy} onClick={onClose}>
                     <X size={20} />
                 </Button>
             </div>
@@ -204,7 +174,6 @@ export function Confirm({
     onConfirm: () => Promise<unknown>;
     onClose: () => void;
 }) {
-    const { t } = useLocale();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<unknown>();
     return (
@@ -213,7 +182,7 @@ export function Confirm({
             <ErrorBox error={error} />
             <div className="dialog-actions">
                 <Button disabled={busy} onClick={onClose}>
-                    {t('Abbrechen', 'Cancel')}
+                    Cancel
                 </Button>
                 <Button
                     variant="danger"
@@ -231,7 +200,7 @@ export function Confirm({
                         }
                     }}
                 >
-                    {t('Bestätigen', 'Confirm')}
+                    Confirm
                 </Button>
             </div>
         </Modal>
@@ -248,7 +217,6 @@ export function Pager({
     pageSize: number;
     onChange: (page: number) => void;
 }) {
-    const { t } = useLocale();
     const pages = Math.max(1, Math.ceil(total / pageSize));
     useEffect(() => {
         if (page > pages) onChange(pages);
@@ -256,14 +224,14 @@ export function Pager({
     return (
         <div className="pager">
             <span className="muted">
-                {total.toLocaleString()} {t('Einträge', 'items')} · {t('Seite', 'Page')} {page} / {pages}
+                {total.toLocaleString()} items · Page {page} / {pages}
             </span>
             <div className="actions">
                 <Button disabled={page <= 1} onClick={() => onChange(page - 1)}>
-                    {t('Zurück', 'Previous')}
+                    Previous
                 </Button>
                 <Button disabled={page >= pages} onClick={() => onChange(page + 1)}>
-                    {t('Nächste', 'Next')}
+                    Next
                 </Button>
             </div>
         </div>
@@ -315,7 +283,7 @@ export function Cover({
     const [visible, setVisible] = useState(false);
     const [retry, setRetry] = useState(0);
     const ref = useRef<HTMLDivElement>(null);
-    const { t } = useLocale();
+
     useEffect(() => {
         if (!ref.current || !('IntersectionObserver' in window)) {
             setVisible(true);
@@ -383,10 +351,10 @@ export function Cover({
                     }}
                 />
             ) : (
-                <div className="cover-fallback" aria-label={t('Kein Cover verfügbar', 'No cover available')}>
+                <div className="cover-fallback" aria-label="No cover available">
                     <Gamepad2 size={44} strokeWidth={1.2} />
                     <span>{title}</span>
-                    <small>{t('LUDUS SAMMLUNG', 'LUDUS COLLECTION')}</small>
+                    <small>LUDUS COLLECTION</small>
                 </div>
             )}
         </div>
@@ -395,7 +363,7 @@ export function Cover({
 const ToastContext = createContext<(message: string) => void>(() => {});
 export function ToastProvider({ children }: { children: ReactNode }) {
     const [message, setMessage] = useState('');
-    const { t } = useLocale();
+
     useEffect(() => {
         if (message) {
             const timer = setTimeout(() => setMessage(''), 6000);
@@ -409,11 +377,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 <div className="toast" role="status">
                     <Check size={20} />
                     <span>{message}</span>
-                    <Button
-                        className="icon-button"
-                        aria-label={t('Schließen', 'Close')}
-                        onClick={() => setMessage('')}
-                    >
+                    <Button className="icon-button" aria-label="Close" onClick={() => setMessage('')}>
                         <X size={18} />
                     </Button>
                 </div>

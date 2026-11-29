@@ -17,7 +17,6 @@ public static class AccountCommand
         console ??= new SystemAccountConsole();
         if (!console.IsInteractive)
         {
-            console.WriteLine("Fehler: 'account set' benötigt ein interaktives Terminal.");
             console.WriteLine("Error: 'account set' requires an interactive terminal.");
             return 2;
         }
@@ -27,7 +26,6 @@ public static class AccountCommand
             using var instanceLock = new InstanceLock(paths);
             if (!File.Exists(paths.DatabasePath))
             {
-                console.WriteLine("Keine bestehende Ludus-Datenbank gefunden; neue Instanzen werden im Browser eingerichtet.");
                 console.WriteLine("No existing Ludus database was found; set up new instances in the browser.");
                 return 2;
             }
@@ -42,49 +40,47 @@ public static class AccountCommand
             File.Delete(Path.Combine(paths.ConfigDirectory, "bootstrap-api-key"));
             File.Delete(Path.Combine(paths.ConfigDirectory, "account-setup-token"));
             File.Delete(Path.Combine(paths.ConfigDirectory, "reset-account"));
-            console.WriteLine("Administratorkonto wurde gesetzt; vorhandene Sitzungen wurden ungültig gemacht.");
             console.WriteLine("Administrator account was set; existing sessions were invalidated.");
             return 0;
         }
         catch (OperationCanceledException)
         {
-            console.WriteLine("Kontoeinrichtung abgebrochen. / Account setup cancelled.");
+            console.WriteLine("Account setup cancelled.");
             return 2;
         }
         catch (Exception exception)
         {
-            console.WriteLine("Kontoeinrichtung fehlgeschlagen. Stoppe den Ludus-Dienst und versuche es erneut.");
             console.WriteLine("Account setup failed. Stop the Ludus service and try again.");
-            console.WriteLine($"Fehlertyp / Error type: {exception.GetType().Name}");
+            console.WriteLine($"Error type: {exception.GetType().Name}");
             return 1;
         }
     }
 
     private static bool TryReadCredentials(IAccountConsole console, out string username, out string password)
     {
-        console.Write("Benutzername / Username: ");
+        console.Write("Username: ");
         username = console.ReadLine()?.Trim() ?? string.Empty;
         if (username.Length is 0 or > 128)
         {
-            console.WriteLine("Der Benutzername muss 1 bis 128 Zeichen lang sein. / Username must contain 1 to 128 characters.");
+            console.WriteLine("Username must contain 1 to 128 characters.");
             password = string.Empty;
             return false;
         }
 
-        console.Write("Passwort / Password: ");
+        console.Write("Password: ");
         password = console.ReadSecret();
         if (password.Length is < 12 or > 1024)
         {
-            console.WriteLine("Das Passwort muss 12 bis 1024 Zeichen lang sein. / Password must contain 12 to 1024 characters.");
+            console.WriteLine("Password must contain 12 to 1024 characters.");
             password = string.Empty;
             return false;
         }
 
-        console.Write("Passwort bestätigen / Confirm password: ");
+        console.Write("Confirm password: ");
         var confirmation = console.ReadSecret();
         if (!string.Equals(password, confirmation, StringComparison.Ordinal))
         {
-            console.WriteLine("Die Passwörter stimmen nicht überein. / The passwords do not match.");
+            console.WriteLine("The passwords do not match.");
             password = string.Empty;
             return false;
         }

@@ -3,12 +3,10 @@ import { Search, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, query } from '../api';
 import { useDebounce, useResource } from '../hooks';
-import { useLocale } from '../i18n';
 import { Badge, Button, Cover, ErrorBox, Field, Loading, Modal, useToast } from '../ui';
 import type { Metadata, Platform, Profile, RootFolder } from '../types';
 
 export default function AddGamePage() {
-    const { t } = useLocale();
     const navigate = useNavigate();
     const toast = useToast();
     const platforms = useResource<Platform[]>('platforms');
@@ -43,26 +41,26 @@ export default function AddGamePage() {
         : String(matchingProfiles[0]?.profile.id ?? '');
     return (
         <section className="add-page">
-            <h1 className="sr-only">{t('Spiel hinzufügen', 'Add game')}</h1>
+            <h1 className="sr-only">Add game</h1>
             <div className="add-search">
                 <div className="field">
                     <label className="sr-only" htmlFor="game-title-search">
-                        {t('Spieltitel suchen', 'Search game titles')}
+                        Search game titles
                     </label>
                     <div className="search-input">
                         <Search size={19} />{' '}
                         <input
                             id="game-title-search"
-                            placeholder={t('Nach einem Spiel suchen …', 'Search for a game…')}
+                            placeholder="Search for a game…"
                             maxLength={200}
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                         />
                     </div>
                 </div>
-                <Field label={t('Plattform', 'Platform')}>
+                <Field label="Platform">
                     <select value={platform} onChange={(event) => setPlatform(event.target.value)}>
-                        <option value="">{t('Plattform auswählen', 'Choose platform')}</option>
+                        <option value="">Choose platform</option>
                         {platforms.data?.map((item) => (
                             <option key={item.id} value={item.id}>
                                 {item.name}
@@ -70,11 +68,9 @@ export default function AddGamePage() {
                         ))}
                     </select>
                 </Field>
-                <Field label={t('Metadaten-Provider', 'Metadata provider')}>
+                <Field label="Metadata provider">
                     <select value={provider} onChange={(event) => setProvider(event.target.value)}>
-                        <option value="">
-                            {t('Plattform-Standard mit Fallback', 'Platform default with fallback')}
-                        </option>
+                        <option value="">Platform default with fallback</option>
                         <option value="Igdb">IGDB</option>
                         <option value="ScreenScraper">ScreenScraper.fr</option>
                     </select>
@@ -105,30 +101,22 @@ export default function AddGamePage() {
                                     ))}
                                 </div>
                                 <p className="muted">
-                                    {item.year ?? '—'} ·{' '}
-                                    {item.developer ?? t('Entwickler unbekannt', 'Unknown developer')}
+                                    {item.year ?? '—'} · {item.developer ?? 'Unknown developer'}
                                 </p>
                                 <p className="clamp-3">{item.description}</p>
                                 <Button variant="primary" onClick={() => choose(item)}>
                                     <Plus size={17} />
-                                    {t('Hinzufügen', 'Add')}
+                                    Add
                                 </Button>
                             </div>
                         </article>
                     ))}
                 </div>
             ) : canSearch && !results.error ? (
-                <p className="compact-empty">
-                    {t('Keine passenden Spiele gefunden.', 'No matching games found.')}
-                </p>
+                <p className="compact-empty">No matching games found.</p>
             ) : null}
             {selected && (
-                <Modal
-                    title={t('Zur Bibliothek hinzufügen', 'Add to library')}
-                    onClose={() => setSelected(undefined)}
-                    busy={busy}
-                    wide
-                >
+                <Modal title="Add to library" onClose={() => setSelected(undefined)} busy={busy} wide>
                     <div className="add-confirmation">
                         <div>
                             <Cover path={selected.coverRelativePath} title={selected.title} />
@@ -153,7 +141,7 @@ export default function AddGamePage() {
                                             baseTitleId: baseTitleId || null,
                                         },
                                     });
-                                    toast(t('Spiel hinzugefügt.', 'Game added.'));
+                                    toast('Game added.');
                                     navigate(`/games/${game.id}`);
                                 } catch (err) {
                                     setError(err);
@@ -162,7 +150,7 @@ export default function AddGamePage() {
                                 }
                             }}
                         >
-                            <Field label={t('Titel', 'Title')}>
+                            <Field label="Title">
                                 <input
                                     value={title}
                                     required
@@ -177,7 +165,7 @@ export default function AddGamePage() {
                                     onChange={(event) => setRoot(event.target.value)}
                                 >
                                     <option value="" disabled>
-                                        {t('Root Folder auswählen', 'Choose root folder')}
+                                        Choose root folder
                                     </option>
                                     {roots.data?.map((item) => (
                                         <option key={item.id} value={item.id}>
@@ -187,18 +175,16 @@ export default function AddGamePage() {
                                 </select>
                             </Field>
                             {roots.data?.length === 0 && (
-                                <Link to="/settings/media">
-                                    {t('Zuerst einen Root Folder anlegen', 'Create a root folder first')}
-                                </Link>
+                                <Link to="/settings/media">Create a root folder first</Link>
                             )}
-                            <Field label={t('Qualitätsprofil', 'Quality profile')}>
+                            <Field label="Quality profile">
                                 <select
                                     required
                                     value={profileId}
                                     onChange={(event) => setProfile(event.target.value)}
                                 >
                                     <option value="" disabled>
-                                        {t('Profil auswählen', 'Choose profile')}
+                                        Choose profile
                                     </option>
                                     {matchingProfiles.map((item) => (
                                         <option key={item.profile.id} value={item.profile.id}>
@@ -207,12 +193,7 @@ export default function AddGamePage() {
                                     ))}
                                 </select>
                             </Field>
-                            <Field
-                                label={t(
-                                    'Switch Base Title-ID (optional)',
-                                    'Switch base title ID (optional)',
-                                )}
-                            >
+                            <Field label="Switch base title ID (optional)">
                                 <input
                                     value={baseTitleId}
                                     pattern="[0-9a-fA-F]{13}000"
@@ -226,12 +207,12 @@ export default function AddGamePage() {
                                     checked={monitored}
                                     onChange={(event) => setMonitored(event.target.checked)}
                                 />
-                                {t('Spiel überwachen', 'Monitor game')}
+                                Monitor game
                             </label>
                             <ErrorBox error={error} />
                             <div className="dialog-actions">
                                 <Button disabled={busy} onClick={() => setSelected(undefined)}>
-                                    {t('Abbrechen', 'Cancel')}
+                                    Cancel
                                 </Button>
                                 <Button
                                     type="submit"
@@ -239,7 +220,7 @@ export default function AddGamePage() {
                                     busy={busy}
                                     disabled={!rootId || !profileId}
                                 >
-                                    {t('Hinzufügen', 'Add game')}
+                                    Add game
                                 </Button>
                             </div>
                         </form>

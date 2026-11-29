@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { Download, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useResource } from '../hooks';
-import { bytes, date, useLocale } from '../i18n';
+import { bytes, date } from '../display';
 import { Badge, Button, Confirm, ErrorBox, Loading, Pager } from '../ui';
 import type { History, Page, QueueItem, Row } from '../types';
 
@@ -28,40 +28,38 @@ function ListToolbar({
     reload: () => void;
     embedded?: boolean;
 }) {
-    const { t } = useLocale();
     return (
         <header className={embedded ? 'section-heading' : 'view-toolbar'}>
             {embedded ? <h3>{title}</h3> : <h1 className="sr-only">{title}</h1>}
             <Button onClick={reload}>
                 <RefreshCw size={16} />
-                {t('Aktualisieren', 'Refresh')}
+                Refresh
             </Button>
         </header>
     );
 }
 function Queue() {
-    const { t, locale } = useLocale();
     const data = useResource<QueueItem[]>('activity/queue', 15000);
     const [remove, setRemove] = useState<QueueItem>();
     return (
         <>
-            <ListToolbar title={t('Warteschlange', 'Queue')} reload={data.reload} />
+            <ListToolbar title="Queue" reload={data.reload} />
             <ErrorBox error={data.error} retry={data.reload} />
             {!data.data && data.loading ? (
                 <Loading />
             ) : data.data?.length === 0 ? (
-                <p className="compact-empty">{t('Die Warteschlange ist leer.', 'The queue is empty.')}</p>
+                <p className="compact-empty">The queue is empty.</p>
             ) : (
                 <div className="table-wrap">
                     <table>
                         <thead>
                             <tr>
-                                <th>{t('Release', 'Release')}</th>
+                                <th>Release</th>
                                 <th>Status</th>
-                                <th>{t('Fortschritt', 'Progress')}</th>
-                                <th>{t('Geschwindigkeit', 'Speed')}</th>
+                                <th>Progress</th>
+                                <th>Speed</th>
                                 <th>ETA</th>
-                                <th>{t('Aktionen', 'Actions')}</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -72,13 +70,9 @@ function Queue() {
                                         {item.failureCode && (
                                             <small className="danger-text">{item.failureCode}</small>
                                         )}
-                                        {item.cleanupPending && (
-                                            <small>{t('Bereinigung ausstehend', 'Cleanup pending')}</small>
-                                        )}
+                                        {item.cleanupPending && <small>Cleanup pending</small>}
                                         {item.replacementSearchPending && (
-                                            <small>
-                                                {t('Ersatzsuche ausstehend', 'Replacement search pending')}
-                                            </small>
+                                            <small>Replacement search pending</small>
                                         )}
                                     </td>
                                     <td>
@@ -86,15 +80,15 @@ function Queue() {
                                     </td>
                                     <td>
                                         <progress
-                                            aria-label={t('Download-Fortschritt', 'Download progress')}
+                                            aria-label="Download progress"
                                             max={Math.max(1, item.size)}
                                             value={Math.max(0, Math.min(item.downloadedBytes, item.size))}
                                         />
                                         <small>
-                                            {bytes(item.downloadedBytes, locale)} / {bytes(item.size, locale)}
+                                            {bytes(item.downloadedBytes)} / {bytes(item.size)}
                                         </small>
                                     </td>
-                                    <td>{bytes(item.speedBytesPerSecond, locale)}/s</td>
+                                    <td>{bytes(item.speedBytesPerSecond)}/s</td>
                                     <td>
                                         {item.etaSeconds == null || item.etaSeconds < 0
                                             ? '—'
@@ -103,7 +97,7 @@ function Queue() {
                                     <td>
                                         {item.status === 'Completed' && (
                                             <Button
-                                                aria-label={t('Manuell importieren', 'Import manually')}
+                                                aria-label="Import manually"
                                                 onClick={() =>
                                                     api(`activity/queue/${item.id}/import`, {
                                                         method: 'POST',
@@ -111,12 +105,12 @@ function Queue() {
                                                 }
                                             >
                                                 <Download size={18} />
-                                                {t('Importieren', 'Import')}
+                                                Import
                                             </Button>
                                         )}
                                         <Button
                                             className="icon-button"
-                                            aria-label={t('Download entfernen', 'Remove download')}
+                                            aria-label="Remove download"
                                             disabled={item.status === 'Importing'}
                                             onClick={() => setRemove(item)}
                                         >
@@ -131,8 +125,8 @@ function Queue() {
             )}
             {remove && (
                 <Confirm
-                    title={t('Download entfernen?', 'Remove download?')}
-                    text={`${remove.releaseTitle}. ${t('Entfernt den Auftrag aus dem Client und Ludus. Bereits heruntergeladene Dateien bleiben erhalten.', 'Removes the job from the client and Ludus. Downloaded files are retained.')}`}
+                    title="Remove download?"
+                    text={`${remove.releaseTitle}. ${'Removes the job from the client and Ludus. Downloaded files are retained.'}`}
                     onClose={() => setRemove(undefined)}
                     onConfirm={() => api(`activity/queue/${remove.id}`, { method: 'DELETE' })}
                 />
@@ -141,7 +135,6 @@ function Queue() {
     );
 }
 export function HistoryTable({ gameId }: { gameId?: number }) {
-    const { t, locale } = useLocale();
     const [page, setPage] = useState(1);
     const data = useResource<Page<History>>(
         `activity/history?page=${page}&pageSize=50${gameId ? `&gameId=${gameId}` : ''}`,
@@ -149,25 +142,21 @@ export function HistoryTable({ gameId }: { gameId?: number }) {
     );
     return (
         <>
-            <ListToolbar
-                title={gameId ? t('Ereignisse', 'Events') : t('Verlauf', 'History')}
-                reload={data.reload}
-                embedded={!!gameId}
-            />
+            <ListToolbar title={gameId ? 'Events' : 'History'} reload={data.reload} embedded={!!gameId} />
             <ErrorBox error={data.error} retry={data.reload} />
             {data.loading && !data.data ? (
                 <Loading />
             ) : data.data?.items.length === 0 ? (
-                <p className="compact-empty">{t('Noch kein Verlauf', 'No history yet')}</p>
+                <p className="compact-empty">No history yet</p>
             ) : (
                 <div className="table-wrap">
                     <table>
                         <thead>
                             <tr>
-                                <th>{t('Ereignis', 'Event')}</th>
-                                <th>{t('Spiel / Release', 'Game / release')}</th>
+                                <th>Event</th>
+                                <th>Game / release</th>
                                 <th>Score</th>
-                                <th>{t('Zeitpunkt', 'Time')}</th>
+                                <th>Time</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -185,13 +174,13 @@ export function HistoryTable({ gameId }: { gameId?: number }) {
                                         <small>{item.releaseTitle}</small>
                                         {item.message && (
                                             <details>
-                                                <summary>{t('Details', 'Details')}</summary>
+                                                <summary>Details</summary>
                                                 <p>{item.message}</p>
                                             </details>
                                         )}
                                     </td>
                                     <td>{item.score ?? '—'}</td>
-                                    <td>{date(item.createdAtUtc, locale)}</td>
+                                    <td>{date(item.createdAtUtc)}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -205,7 +194,6 @@ export function HistoryTable({ gameId }: { gameId?: number }) {
     );
 }
 function Blocklist() {
-    const { t, locale } = useLocale();
     const data = useResource<Row[]>('activity/blocklist', 60000);
     const [remove, setRemove] = useState<Row>();
     return (
@@ -215,17 +203,17 @@ function Blocklist() {
             {!data.data && data.loading ? (
                 <Loading />
             ) : data.data?.length === 0 ? (
-                <p className="compact-empty">{t('Keine gesperrten Releases', 'No blocked releases')}</p>
+                <p className="compact-empty">No blocked releases</p>
             ) : (
                 <div className="table-wrap">
                     <table>
                         <thead>
                             <tr>
                                 <th>Release</th>
-                                <th>{t('Sperre', 'Restriction')}</th>
-                                <th>{t('Grund', 'Reason')}</th>
-                                <th>{t('Läuft ab', 'Expires')}</th>
-                                <th>{t('Aktionen', 'Actions')}</th>
+                                <th>Restriction</th>
+                                <th>Reason</th>
+                                <th>Expires</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -239,18 +227,16 @@ function Blocklist() {
                                     <td>
                                         {item.expiresAtUtc ? (
                                             <>
-                                                {date(item.expiresAtUtc, locale)}
+                                                {date(item.expiresAtUtc)}
                                                 {new Date(String(item.expiresAtUtc)).valueOf() <
-                                                    Date.now() && <small>{t('Abgelaufen', 'Expired')}</small>}
+                                                    Date.now() && <small>Expired</small>}
                                             </>
                                         ) : (
-                                            t('Nie', 'Never')
+                                            'Never'
                                         )}
                                     </td>
                                     <td>
-                                        <Button onClick={() => setRemove(item)}>
-                                            {t('Entfernen', 'Remove')}
-                                        </Button>
+                                        <Button onClick={() => setRemove(item)}>Remove</Button>
                                     </td>
                                 </tr>
                             ))}
@@ -260,11 +246,8 @@ function Blocklist() {
             )}
             {remove && (
                 <Confirm
-                    title={t('Sperre entfernen?', 'Remove restriction?')}
-                    text={t(
-                        'Das Release kann anschließend erneut automatisch ausgewählt werden.',
-                        'This release can be selected automatically again.',
-                    )}
+                    title="Remove restriction?"
+                    text="This release can be selected automatically again."
                     onClose={() => setRemove(undefined)}
                     onConfirm={() => api(`activity/blocklist/${remove.id}`, { method: 'DELETE' })}
                 />

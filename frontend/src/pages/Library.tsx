@@ -3,7 +3,7 @@ import { Plus, ScanLine } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, query } from '../api';
 import { useDebounce, useResource } from '../hooks';
-import { date, useLocale } from '../i18n';
+import { date } from '../display';
 import { Badge, Button, Cover, ErrorBox, Field, Loading, Modal, Pager, useToast } from '../ui';
 import type { Game, Page, Platform, RootFolder } from '../types';
 
@@ -27,7 +27,6 @@ import {
 const pageSize = 48;
 
 export default function LibraryPage() {
-    const { t } = useLocale();
     const [params, setParams] = useSearchParams();
     const search = params.get('query') ?? '';
     const debounced = useDebounce(search);
@@ -90,28 +89,24 @@ export default function LibraryPage() {
         setOptions(next);
         persist('ludus.library.options', JSON.stringify(next));
     }
-    const scanLabel = t('Bibliothek scannen', 'Scan library');
-    const addLabel = t('Spiel hinzufügen', 'Add game');
-    const resetLabel = t('Filter zurücksetzen', 'Reset filters');
+    const scanLabel = 'Scan library';
+    const addLabel = 'Add game';
+    const resetLabel = 'Reset filters';
     const games = data.data;
     return (
         <section className="library-page" ref={library} aria-labelledby="library-title">
             <h1 id="library-title" className="sr-only">
-                {t('Bibliothek', 'Library')}
+                Library
             </h1>
-            <div
-                className="view-toolbar library-toolbar"
-                role="group"
-                aria-label={t('Bibliotheksaktionen', 'Library actions')}
-            >
+            <div className="view-toolbar library-toolbar" role="group" aria-label="Library actions">
                 <div className="library-tools">
                     <Button aria-label={scanLabel} title={scanLabel} onClick={() => setScan(true)}>
                         <ScanLine size={18} />
-                        <span>{t('Scannen', 'Scan')}</span>
+                        <span>Scan</span>
                     </Button>
                     <Link className="button" aria-label={addLabel} title={addLabel} to="/add">
                         <Plus size={18} />
-                        <span>{t('Hinzufügen', 'Add game')}</span>
+                        <span>Add game</span>
                     </Link>
                 </div>
                 <LibraryControls
@@ -144,20 +139,12 @@ export default function LibraryPage() {
                     (games.total === 0 ? (
                         <div className="library-empty">
                             <h2 className={hasCriteria ? undefined : 'sr-only'}>
-                                {hasCriteria
-                                    ? t('Keine passenden Spiele', 'No matching games')
-                                    : t('Deine Bibliothek ist leer', 'Your library is empty')}
+                                {hasCriteria ? 'No matching games' : 'Your library is empty'}
                             </h2>
                             <p>
                                 {hasCriteria
-                                    ? t(
-                                          'Ändere deine Suche oder setze die Filter zurück.',
-                                          'Change your search or reset the filters.',
-                                      )
-                                    : t(
-                                          'Füge ein Spiel hinzu oder scanne deine vorhandenen ROMs.',
-                                          'Add a game or scan your existing ROMs.',
-                                      )}
+                                    ? 'Change your search or reset the filters.'
+                                    : 'Add a game or scan your existing ROMs.'}
                             </p>
                             {hasCriteria ? (
                                 <Button
@@ -225,7 +212,6 @@ function PosterGrid({
     platforms: Platform[];
     options: Options;
 }) {
-    const { t, locale } = useLocale();
     return (
         <div className={'poster-grid poster-size-' + options.size}>
             {games.map((game) => (
@@ -252,11 +238,8 @@ function PosterGrid({
                         <p>
                             {[
                                 options.poster.platform && game.platform,
-                                options.poster.platform && releaseDate(game, locale),
-                                options.poster.monitored &&
-                                    (game.monitored
-                                        ? t('Überwacht', 'Monitored')
-                                        : t('Nicht überwacht', 'Unmonitored')),
+                                options.poster.platform && releaseDate(game),
+                                options.poster.monitored && (game.monitored ? 'Monitored' : 'Unmonitored'),
                             ]
                                 .filter(Boolean)
                                 .join(' · ')}
@@ -268,7 +251,6 @@ function PosterGrid({
     );
 }
 function Overview({ games, description }: { games: Game[]; description: boolean }) {
-    const { locale } = useLocale();
     return (
         <div className="library-overview">
             {games.map((game) => (
@@ -276,7 +258,7 @@ function Overview({ games, description }: { games: Game[]; description: boolean 
                     <Cover path={game.coverRelativePath} title={game.title} />
                     <div>
                         <h2>{game.title}</h2>
-                        <p>{[game.platform, releaseDate(game, locale)].filter(Boolean).join(' · ')}</p>
+                        <p>{[game.platform, releaseDate(game)].filter(Boolean).join(' · ')}</p>
                         {description && game.description && <p className="clamp-3">{game.description}</p>}
                         <Badge value={game.status} />
                     </div>
@@ -286,29 +268,28 @@ function Overview({ games, description }: { games: Game[]; description: boolean 
     );
 }
 function GameTable({ games, visible }: { games: Game[]; visible: Column[] }) {
-    const { t, locale } = useLocale();
     function cell(game: Game, column: Column) {
         switch (column) {
             case 'platform':
                 return game.platform;
             case 'year':
-                return releaseDate(game, locale);
+                return releaseDate(game);
             case 'status':
                 return <Badge value={game.status} />;
             case 'monitored':
-                return game.monitored ? t('Ja', 'Yes') : t('Nein', 'No');
+                return game.monitored ? 'Yes' : 'No';
             case 'files':
                 return game.fileCount;
         }
     }
     return (
         <div className="table-wrap library-table">
-            <table aria-label={t('Spiele in der Bibliothek', 'Games in library')}>
+            <table aria-label="Games in library">
                 <thead>
                     <tr>
-                        <th>{t('Spiel', 'Game')}</th>
+                        <th>Game</th>
                         {visible.map((k) => (
-                            <th key={k}>{t(...columnNames[k])}</th>
+                            <th key={k}>{columnNames[k]}</th>
                         ))}
                     </tr>
                 </thead>
@@ -328,16 +309,15 @@ function GameTable({ games, visible }: { games: Game[]; visible: Column[] }) {
         </div>
     );
 }
-function releaseDate(game: Game, locale: string) {
+function releaseDate(game: Game) {
     if (!game.releaseDateUtc) return game.releaseYear ?? '—';
     if (game.releaseDatePrecision === 'Year')
         return `≈ ${game.releaseYear ?? new Date(game.releaseDateUtc).getFullYear()}`;
     if (game.releaseDatePrecision === 'Month')
-        return `≈ ${new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(game.releaseDateUtc))}`;
-    return date(game.releaseDateUtc, locale, 'short');
+        return `≈ ${new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(game.releaseDateUtc))}`;
+    return date(game.releaseDateUtc, 'short');
 }
 export function ScanDialog({ onClose }: { onClose: () => void }) {
-    const { t } = useLocale();
     const toast = useToast();
     const [root, setRoot] = useState('');
     const [platform, setPlatform] = useState('');
@@ -346,16 +326,10 @@ export function ScanDialog({ onClose }: { onClose: () => void }) {
     const roots = useResource<RootFolder[]>('root-folders');
     const platforms = useResource<Platform[]>('platforms');
     return (
-        <Modal
-            title={t('Vorhandene Bibliothek scannen', 'Scan existing library')}
-            onClose={onClose}
-            busy={busy}
-        >
+        <Modal title="Scan existing library" onClose={onClose} busy={busy}>
             <p className="muted">
-                {t(
-                    'Prüft Hashes und erkennt verschobene Dateien. Wähle bei mehrdeutigen Dateiendungen die Plattform aus. Große Bibliotheken benötigen einige Zeit.',
-                    'Verifies hashes and locates moved files. Select a platform for ambiguous file extensions. Large libraries may take a while.',
-                )}
+                Verifies hashes and locates moved files. Select a platform for ambiguous file extensions.
+                Large libraries may take a while.
             </p>
             <form
                 onSubmit={async (event) => {
@@ -377,7 +351,7 @@ export function ScanDialog({ onClose }: { onClose: () => void }) {
                             },
                         });
                         toast(
-                            `${t('Scan abgeschlossen', 'Scan complete')}: ${result.files} ${t('Dateien', 'files')} · ${result.added} ${t('neu', 'new')} · ${result.relocated} ${t('wiedergefunden', 'relocated')} · ${result.missing} ${t('fehlend', 'missing')} · ${result.skipped} ${t('übersprungen', 'skipped')}`,
+                            `${'Scan complete'}: ${result.files} ${'files'} · ${result.added} ${'new'} · ${result.relocated} ${'relocated'} · ${result.missing} ${'missing'} · ${result.skipped} ${'skipped'}`,
                         );
                         onClose();
                     } catch (err) {
@@ -389,7 +363,7 @@ export function ScanDialog({ onClose }: { onClose: () => void }) {
             >
                 <Field label="Root Folder">
                     <select value={root} onChange={(event) => setRoot(event.target.value)}>
-                        <option value="">{t('Alle', 'All')}</option>
+                        <option value="">All</option>
                         {roots.data?.map((item) => (
                             <option key={item.id} value={item.id}>
                                 {item.name}
@@ -397,9 +371,9 @@ export function ScanDialog({ onClose }: { onClose: () => void }) {
                         ))}
                     </select>
                 </Field>
-                <Field label={t('Plattform', 'Platform')}>
+                <Field label="Platform">
                     <select value={platform} onChange={(event) => setPlatform(event.target.value)}>
-                        <option value="">{t('Automatisch erkennen', 'Detect automatically')}</option>
+                        <option value="">Detect automatically</option>
                         {platforms.data?.map((item) => (
                             <option key={item.id} value={item.id}>
                                 {item.name}
@@ -410,10 +384,10 @@ export function ScanDialog({ onClose }: { onClose: () => void }) {
                 <ErrorBox error={error || roots.error || platforms.error} />
                 <div className="dialog-actions">
                     <Button disabled={busy} onClick={onClose}>
-                        {t('Abbrechen', 'Cancel')}
+                        Cancel
                     </Button>
                     <Button type="submit" variant="primary" busy={busy}>
-                        {t('Scan starten', 'Start scan')}
+                        Start scan
                     </Button>
                 </div>
             </form>

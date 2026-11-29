@@ -165,7 +165,7 @@ Passwort. `jeuRecherche.php`, `jeuInfos.php`, `systemesListe.php` und
 Titel werden nach Region, Beschreibungen und Genres nach Sprache gelesen. Siehe die
 [offizielle ScreenScraper-API](https://www.screenscraper.fr/webapi2.php).
 
-Die bevorzugte Metadatensprache ist unabhängig von der UI-Sprache. IGDB-
+Die bevorzugte Metadatensprache wird in den Metadaten-Einstellungen festgelegt. IGDB-
 `game_localizations` liefern regionsbezogene lokalisierte Namen, aber keine
 entsprechend lokalisierten Beschreibungen; ScreenScraper liefert regiongebundene
 Namen und sprachgebundene `synopsis_*`-/Genre-Felder. Titel und Beschreibung tragen

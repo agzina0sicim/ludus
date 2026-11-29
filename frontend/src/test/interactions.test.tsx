@@ -2,7 +2,6 @@ import { render, screen, waitFor, renderHook, act, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { LocaleProvider } from '../i18n';
 import { InteractiveSearch } from '../pages/GameDetails';
 import { Fields, payload } from '../forms';
 import { providerFields } from '../settings-schema';
@@ -17,20 +16,19 @@ const json = (body: unknown) =>
 
 it('labels selects independently of their options and help text', () => {
     render(
-        <Field label="Plattform" hint="Wähle eine Plattform">
+        <Field label="Platform" hint="Choose a platform">
             <select>
                 <option>NES</option>
                 <option>SNES</option>
             </select>
         </Field>,
     );
-    expect(screen.getByLabelText('Plattform', { exact: true })).toBe(
-        screen.getByRole('combobox', { name: 'Plattform' }),
+    expect(screen.getByLabelText('Platform', { exact: true })).toBe(
+        screen.getByRole('combobox', { name: 'Platform' }),
     );
-    expect(screen.getByRole('combobox')).toHaveAccessibleDescription('Wähle eine Plattform');
+    expect(screen.getByRole('combobox')).toHaveAccessibleDescription('Choose a platform');
 });
 beforeEach(() => {
-    localStorage.setItem('ludus.locale', 'de');
     resetCsrf();
 });
 it('shows only username and confirmed password for a new instance setup', async () => {
@@ -46,23 +44,18 @@ it('shows only username and confirmed password for a new instance setup', async 
         ),
     );
     render(
-        <LocaleProvider>
-            <MemoryRouter>
-                <App />
-            </MemoryRouter>
-        </LocaleProvider>,
+        <MemoryRouter>
+            <App />
+        </MemoryRouter>,
     );
-    const heading = await screen.findByRole('heading', { name: 'Administratorkonto einrichten' });
+    const heading = await screen.findByRole('heading', { name: 'Set up administrator account' });
     const form = heading.parentElement!.querySelector('form')!;
-    expect(within(form).getByLabelText('Benutzername')).toBeVisible();
-    expect(within(form).getByLabelText('Passwort (mindestens 12 Zeichen)')).toHaveAttribute(
+    expect(within(form).getByLabelText('Username')).toBeVisible();
+    expect(within(form).getByLabelText('Password (at least 12 characters)')).toHaveAttribute(
         'autocomplete',
         'new-password',
     );
-    expect(within(form).getByLabelText('Passwort wiederholen')).toHaveAttribute(
-        'autocomplete',
-        'new-password',
-    );
+    expect(within(form).getByLabelText('Confirm password')).toHaveAttribute('autocomplete', 'new-password');
     expect(within(form).queryByRole('combobox')).not.toBeInTheDocument();
     expect(form.querySelectorAll('input')).toHaveLength(3);
 });
@@ -80,13 +73,13 @@ it('does not expose browser account setup for a legacy API-key-only instance', a
         ),
     );
     render(
-        <LocaleProvider>
-            <MemoryRouter>
-                <App />
-            </MemoryRouter>
-        </LocaleProvider>,
+        <MemoryRouter>
+            <App />
+        </MemoryRouter>,
     );
-    expect(await screen.findByRole('heading', { name: 'Administratorkonto lokal einrichten' })).toBeVisible();
+    expect(
+        await screen.findByRole('heading', { name: 'Set up administrator account locally' }),
+    ).toBeVisible();
     expect(document.querySelector('form')).not.toBeInTheDocument();
     expect(document.querySelector('input')).not.toBeInTheDocument();
 });
@@ -99,9 +92,7 @@ it('shows rejected releases with reasons and only allows accepted grabs', async 
             score: accepted ? 100 : -10000,
             accepted,
             formats: [],
-            rejections: accepted
-                ? []
-                : [{ code: 'Beta', messageDe: 'Beta abgelehnt', messageEn: 'Beta rejected' }],
+            rejections: accepted ? [] : [{ code: 'Beta', messageEn: 'Beta rejected' }],
         },
     });
     const fetch = vi.fn(async (url: string) =>
@@ -117,17 +108,15 @@ it('shows rejected releases with reasons and only allows accepted grabs', async 
     );
     vi.stubGlobal('fetch', fetch);
     render(
-        <LocaleProvider>
-            <MemoryRouter>
-                <InteractiveSearch gameId={1} />
-            </MemoryRouter>
-        </LocaleProvider>,
+        <MemoryRouter>
+            <InteractiveSearch gameId={1} />
+        </MemoryRouter>,
     );
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Releases suchen' }));
+    await user.click(screen.getByRole('button', { name: 'Search releases' }));
     expect(await screen.findByText('Rejected beta')).toBeVisible();
-    expect(screen.getByTitle('Beta abgelehnt')).toBeVisible();
-    const buttons = screen.getAllByRole('button', { name: 'Laden' });
+    expect(screen.getByTitle('Beta rejected')).toBeVisible();
+    const buttons = screen.getAllByRole('button', { name: 'Grab' });
     expect(buttons[0]).toBeDisabled();
     expect(buttons[1]).toBeEnabled();
     await user.click(buttons[0]);
@@ -148,17 +137,13 @@ it('edits a stored secret only through an explicit replace or clear action', asy
             />
         );
     }
-    render(
-        <LocaleProvider>
-            <Harness />
-        </LocaleProvider>,
-    );
+    render(<Harness />);
     const user = userEvent.setup();
     expect(last.clientSecret).toBeNull();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox'), 'replace');
     await user.type(
-        screen.getByLabelText('Client-Secret / Entwickler-Passwort', { selector: 'input' }),
+        screen.getByLabelText('Client secret / developer password', { selector: 'input' }),
         'new-secret',
     );
     expect(last.clientSecret).toBe('new-secret');

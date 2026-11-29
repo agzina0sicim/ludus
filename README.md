@@ -2,11 +2,11 @@
 
 Ludus ist eine selbst gehostete Verwaltung für Retro-ROM-Bibliotheken nach dem Servarr-Prinzip: Spiele überwachen, Releases bewerten, Downloads an einen Client übergeben und abgeschlossene Dateien in frei wählbare Root Folders importieren.
 
-ASP.NET Core und EF Core 10 bilden das Backend; SQLite läuft im WAL-Modus. Das React-/TypeScript-/Tailwind-Frontend wird im Produktionsbetrieb vom selben Dienst ausgeliefert. SignalR aktualisiert Warteschlange, Importe, Scans und Systemzustand. Die Oberfläche ist auf Deutsch und Englisch verfügbar.
+ASP.NET Core und EF Core 10 bilden das Backend; SQLite läuft im WAL-Modus. Das React-/TypeScript-/Tailwind-Frontend wird im Produktionsbetrieb vom selben Dienst ausgeliefert. SignalR aktualisiert Warteschlange, Importe, Scans und Systemzustand. Die Oberfläche verwendet Englisch.
 
 ## Funktionen
 
-- IGDB mit Twitch-OAuth und ScreenScraper.fr v2, getrennte UI-/Metadatensprache, lokale Cover und plattformbezogener Provider-Fallback.
+- IGDB mit Twitch-OAuth und ScreenScraper.fr v2, einstellbare Metadatensprache, lokale Cover und plattformbezogener Provider-Fallback.
 - No-Intro-/Redump-Release-Parsing, PlayStation-Serials, Switch-Title-IDs und Base-/Update-/DLC-Zuordnung.
 - Logiqx-DAT-Import, CRC32/MD5/SHA1 und Verifikationsstatus.
 - Torznab/Newznab über Prowlarr, Jackett oder einen kompatiblen Indexer; RSS und interaktive Suche einschließlich Ablehnungsgründen.
@@ -196,10 +196,10 @@ Auch ein abweichender Papierkorb-Pfad benötigt Schreibfreigabe. Für Hardlinks 
 
 1. Oberfläche auf Port 8080 öffnen und das Administratorkonto mit Benutzername und einem mindestens zwölf Zeichen langen Passwort anlegen und bestätigen. Die Ersteinrichtung verwendet immer **Forms** mit der Ludus-Anmeldeseite. **Basic** kann anschließend unter **Allgemein & Sicherheit** aktiviert werden, verwendet den nativen Browserdialog und darf nur über HTTPS eingesetzt werden.
 2. Unter **Medienverwaltung** bestehende Root Folders hinterlegen. Der Seed legt zunächst einen Root `ROMs` für das konfigurierte ROM-Verzeichnis an. Entweder diesen gemeinsamen Root oder nicht überlappende plattformspezifische Roots verwenden. Einen ungenutzten gemeinsamen Seed-Root vor dem Einrichten seiner Unterordner als separate Roots entfernen.
-3. **Metadaten** einrichten: IGDB benötigt Twitch Client-ID und Client-Secret; ScreenScraper Entwickler-ID/-Passwort und gegebenenfalls Benutzername/-Passwort. Aktivieren, speichern und testen. Die bevorzugte Metadatensprache ist von der UI-Sprache unabhängig. Plattform-System-IDs, primären Provider und Fallback in der Plattformverwaltung prüfen.
+3. Unter **Metadata** die bevorzugte Metadatensprache und die Provider einrichten. IGDB benötigt Twitch Client-ID und Client-Secret. ScreenScraper benötigt Entwickler-ID und Entwickler-Passwort, gegebenenfalls auch Benutzername und Passwort. Aktivieren, speichern und testen. Plattform-System-IDs, primären Provider und Fallback in der Plattformverwaltung prüfen.
 4. Unter **Custom Formats** gemeinsame Erkennungsregeln pflegen. Unter **Profile** für jede Plattform mindestens ein Profil mit eigenen Scores anlegen. Das Standardprofil bevorzugt Europe (`+100`) vor USA (`+80`), bewertet CHD mit `+50` und Beta/Demo/Proto stark negativ. Nach Erreichen des Cutoffs werden keine weiteren Basis-ROM-Upgrades gesucht.
 5. Indexer und Download-Client einrichten. Mindestalter, Maximalgröße, RSS-Intervall, Completed Download Handling und die beiden getrennten Ersatzsuche-Schalter prüfen; anschließend **System → Status & Zustand** öffnen.
-6. Unter **UI** Datums-/Zeitformat, Theme und Oberflächensprache festlegen. Ein Wechsel der Oberflächensprache verändert die Metadatensprache nicht.
+6. Unter **UI** Datums-/Zeitformat und Theme festlegen. Die bevorzugte Metadatensprache steht unter **Metadata**.
 7. Vorhandene ROMs über **Bibliothek scannen** aufnehmen. Bei mehrdeutigen Endungen wie `.iso` eine Plattform auswählen. Für neue Spiele Plattform, Root Folder, passendes Profil und Monitoring festlegen.
 
 Root Folders müssen bereits existieren und für Ludus zugänglich sein. Das Umhängen eines Spiels mit vorhandenen Dateizuordnungen ist kein automatischer Verschiebeauftrag. Ein Scan kann eindeutig verschobene vollständige Dateisätze wiederfinden; der bisherige Root muss erreichbar sein.

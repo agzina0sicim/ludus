@@ -17,7 +17,7 @@ public sealed class SystemConfiguration : IEntityTypeConfiguration<AppSettings>,
         entity.Check("Retention", "\"BackupRetentionCount\" >= 1 AND \"RecyclingRetentionDays\" >= 1");
         entity.Check("MediaLifetime", "\"MediaLinkLifetimeSeconds\" BETWEEN 30 AND 3600");
         entity.Check("ArchiveLimits", "\"MaximumArchiveEntries\" > 0 AND \"MaximumExtractedBytes\" > 0");
-        entity.Check("Language", "\"Language\" IN ('de', 'en') AND length(trim(\"MetadataLanguage\")) BETWEEN 2 AND 16");
+        entity.Check("MetadataLanguage", "length(trim(\"MetadataLanguage\")) BETWEEN 2 AND 16");
         entity.Check("Storage", "\"MinimumFreeSpaceBytes\" >= 0 AND \"MaximumIndexerSizeBytes\" >= 0");
         entity.Check("Permissions", "\"FilePermissions\" GLOB '0[0-7][0-7][0-7]' AND \"DirectoryPermissions\" GLOB '0[0-7][0-7][0-7]'");
     }
