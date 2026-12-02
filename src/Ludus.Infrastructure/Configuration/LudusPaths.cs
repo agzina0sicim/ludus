@@ -10,6 +10,7 @@ public sealed record LudusPaths(string ConfigDirectory, string DownloadDirectory
     public string RecyclingDirectory => Path.Combine(ConfigDirectory, "RecyclingBin");
     public string BackupDirectory => Path.Combine(ConfigDirectory, "Backups", "scheduled");
     public string MediaDirectory => Path.Combine(ConfigDirectory, "Media");
+    public string WordmarkPath => Path.Combine(ConfigDirectory, "wordmark.png");
 
     public static LudusPaths FromConfiguration(IConfiguration configuration)
     {

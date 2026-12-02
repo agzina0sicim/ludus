@@ -37,16 +37,18 @@ public sealed class AuthController(AppDbContext database, ISecretProtector secre
     public async Task<IActionResult> Session(CancellationToken cancellationToken)
     {
         var settings = await database.SecuritySettings.AsNoTracking().SingleAsync(cancellationToken);
+        var authenticated = User.Identity?.IsAuthenticated == true;
         if (settings.AccountSetupMode == AccountSetupMode.Complete
             && settings.AuthenticationMethod == AuthenticationMethod.Basic
-            && User.Identity?.IsAuthenticated != true)
+            && !authenticated)
             return Challenge(ApiAuthentication.SchemeName);
         return Ok(new
         {
-            authenticated = User.Identity?.IsAuthenticated == true,
+            authenticated,
             authenticationMethod = settings.AuthenticationMethod,
             setupRequired = settings.AccountSetupMode == AccountSetupMode.NewInstance,
-            localSetupRequired = settings.AccountSetupMode == AccountSetupMode.LegacyProtected
+            localSetupRequired = settings.AccountSetupMode == AccountSetupMode.LegacyProtected,
+            customWordmark = authenticated && System.IO.File.Exists(paths.WordmarkPath)
         });
     }
 

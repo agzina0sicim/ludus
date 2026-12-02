@@ -401,6 +401,11 @@
   .header-brand .brand {
     font-size: 27px;
   }
+  .brand-artwork {
+    height: 25px;
+    max-width: 120px;
+    object-fit: contain;
+  }
   .header-search {
     display: flex;
     align-items: center;
@@ -1264,6 +1269,9 @@
   }
   .header-brand .brand {
     font-size: 23px;
+  }
+  .brand-artwork {
+    height: 22px;
   }
   .header-tools {
     padding: 0;

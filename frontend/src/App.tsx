@@ -67,6 +67,7 @@ export function App() {
                 />
             ) : session.data.authenticated && !expired ? (
                 <Shell
+                    customWordmark={session.data.customWordmark}
                     logout={() => {
                         setExpired(true);
                         session.reload();
@@ -83,8 +84,23 @@ export function App() {
         </ErrorBoundary>
     );
 }
-function Brand() {
-    return <span className="brand">ludus</span>;
+function Brand({ customWordmark = false }: { customWordmark?: boolean }) {
+    const [imageLoaded, setImageLoaded] = useState(false);
+    return (
+        <span className="brand">
+            {customWordmark && (
+                <img
+                    className="brand-artwork"
+                    src="/api/v1/settings/wordmark"
+                    alt=""
+                    hidden={!imageLoaded}
+                    onLoad={() => setImageLoaded(true)}
+                    onError={() => setImageLoaded(false)}
+                />
+            )}
+            <span hidden={customWordmark && imageLoaded}>ludus</span>
+        </span>
+    );
 }
 function Login({ onLogin }: { onLogin: () => void }) {
     const [username, setUsername] = useState('');
@@ -245,7 +261,7 @@ function LocalAccountSetup() {
         </div>
     );
 }
-function Shell({ logout }: { logout: () => void }) {
+function Shell({ customWordmark, logout }: { customWordmark: boolean; logout: () => void }) {
     const location = useLocation();
     const [menu, setMenu] = useState(false);
     const [logoutError, setLogoutError] = useState<unknown>();
@@ -322,7 +338,7 @@ function Shell({ logout }: { logout: () => void }) {
                 Skip to content
             </a>
             <ShellHeader
-                brand={<Brand />}
+                brand={<Brand customWordmark={customWordmark} />}
                 menuOpen={mobile && menu}
                 openMenu={() => {
                     opener.current = document.activeElement as HTMLElement;

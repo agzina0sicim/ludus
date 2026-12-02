@@ -1,5 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type TestInfo } from '@playwright/test';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, unlink, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -604,6 +604,20 @@ test('settings tiles, contextual navigation and aligned fields', async ({ page, 
     return fonts.some((font) => font.status === 'loaded');
   });
   expect(fontLoaded).toBe(true);
+  const wordmarkPath = join(directory!, 'config', 'wordmark.png');
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',
+    'base64',
+  );
+  await writeFile(wordmarkPath, png, { flag: 'wx' });
+  try {
+    expect((await request.get('/api/v1/settings/wordmark')).status()).toBe(401);
+    await page.reload();
+    await expect(wordmark.locator('img')).toBeVisible();
+    await expect(wordmark.locator('img')).toHaveJSProperty('naturalWidth', 1);
+  } finally {
+    await unlink(wordmarkPath);
+  }
   await page.goto('/add');
   await expect(page.locator('.add-search')).toBeVisible();
   await expect(page.locator('.add-page .compact-empty')).toHaveCount(0);

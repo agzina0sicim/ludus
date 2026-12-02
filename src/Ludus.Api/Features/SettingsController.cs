@@ -32,6 +32,13 @@ public sealed class SettingsController(AppDbContext database, ReleaseParser pars
 {
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken cancellationToken) => Ok(ConfigurationSupport.View(await database.AppSettings.AsNoTracking().SingleAsync(cancellationToken)));
+    [HttpGet("wordmark")]
+    public IActionResult Wordmark([FromServices] LudusPaths paths)
+    {
+        SafePaths.RejectLinks(paths.WordmarkPath);
+        return System.IO.File.Exists(paths.WordmarkPath) ? PhysicalFile(paths.WordmarkPath, "image/png") : NotFound();
+    }
+
     [HttpGet("runtime")]
     public IActionResult Runtime([FromServices] IServer server, [FromServices] IConfiguration configuration, [FromServices] LudusPaths paths)
     {

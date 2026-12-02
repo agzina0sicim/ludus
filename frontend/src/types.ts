@@ -125,5 +125,6 @@ export type Session = {
   authenticationMethod: 'Forms' | 'Basic';
   setupRequired: boolean;
   localSetupRequired: boolean;
+  customWordmark: boolean;
 };
 export type MediaLink = { url: string; expiresAtUtc: string };
