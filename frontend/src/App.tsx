@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Gamepad2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, login, resetCsrf } from './api';
 import { useResource } from './hooks';
@@ -84,16 +84,7 @@ export function App() {
     );
 }
 function Brand() {
-    return (
-        <div className="brand">
-            <span className="brand-mark">
-                <Gamepad2 size={24} />
-            </span>
-            <strong>
-                ludus<span>.</span>
-            </strong>
-        </div>
-    );
+    return <span className="brand">ludus</span>;
 }
 function Login({ onLogin }: { onLogin: () => void }) {
     const [username, setUsername] = useState('');

@@ -596,6 +596,14 @@ test('library empty states, filters, views and pagination on desktop and mobile'
 
 test('settings tiles, contextual navigation and aligned fields', async ({ page, request }, info) => {
   await signIn(page);
+  const wordmark = page.getByRole('link', { name: 'Ludus home', exact: true });
+  await expect(wordmark).toHaveText('ludus');
+  await expect(wordmark.locator('svg')).toHaveCount(0);
+  const fontLoaded = await wordmark.evaluate(async () => {
+    const fonts = await document.fonts.load('800 27px "Ludus Wordmark"', 'ludus');
+    return fonts.some((font) => font.status === 'loaded');
+  });
+  expect(fontLoaded).toBe(true);
   await page.goto('/add');
   await expect(page.locator('.add-search')).toBeVisible();
   await expect(page.locator('.add-page .compact-empty')).toHaveCount(0);
@@ -707,6 +715,7 @@ test('settings tiles, contextual navigation and aligned fields', async ({ page, 
   await expect(page.getByRole('button', { name: 'No changes' })).toBeDisabled();
   await page.screenshot({ path: info.outputPath('general-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(wordmark).toBeVisible();
   const mobileLabel = (await fieldLabel.boundingBox())!;
   const mobileField = (await field.boundingBox())!;
   expect(mobileField.x).toBe(mobileLabel.x);

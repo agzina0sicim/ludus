@@ -1,5 +1,14 @@
 @import 'tailwindcss';
 
+@font-face {
+  font-family: 'Ludus Wordmark';
+  src: url('/fonts/bricolage-grotesque-ludus.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  unicode-range: U+0064, U+006C, U+0073, U+0075;
+}
+
 @theme {
   --color-ludus: #5799dc;
   --font-sans: 'Segoe UI', system-ui, sans-serif;
@@ -357,26 +366,13 @@
     color: #aab2bc;
   }
   .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .brand-mark {
-    display: grid;
-    place-items: center;
-    width: 35px;
-    height: 35px;
-    border-radius: 10px;
-    color: #1b1b18;
-    background: #edaa4d;
-  }
-  .brand strong {
-    font-size: 30px;
-    font-weight: 750;
-    letter-spacing: -1.8px;
-  }
-  .brand strong > span {
+    display: block;
     color: #edaa4d;
+    font-family: 'Ludus Wordmark', var(--font-sans);
+    font-size: 34px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.055em;
   }
   .app-shell {
     font-size: 14px;
@@ -402,13 +398,8 @@
   .header-brand {
     color: inherit;
   }
-  .header-brand .brand strong {
-    font-size: 24px;
-  }
-  .header-brand .brand-mark {
-    width: 30px;
-    height: 30px;
-    border-radius: 7px;
+  .header-brand .brand {
+    font-size: 27px;
   }
   .header-search {
     display: flex;
@@ -1271,8 +1262,8 @@
     gap: 6px;
     padding: 0;
   }
-  .header-brand .brand strong {
-    display: none;
+  .header-brand .brand {
+    font-size: 23px;
   }
   .header-tools {
     padding: 0;
