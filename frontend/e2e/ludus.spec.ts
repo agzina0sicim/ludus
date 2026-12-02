@@ -433,8 +433,15 @@ test('security changes end the old session and forms login uses the updated conf
     await page.goto('/settings/general');
     await page.getByLabel('Authentication method', { exact: true }).selectOption('Forms');
     await page.getByLabel('Username', { exact: true }).fill(administrator);
-    await page.getByLabel('New password (empty = unchanged)', { exact: true }).fill(password);
-    await page.getByRole('button', { name: 'Save security settings', exact: true }).click();
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    const confirmation = page.getByLabel('Password confirmation', { exact: true });
+    const save = page.getByRole('button', { name: 'Save security settings', exact: true });
+    await confirmation.fill('Different-test-password');
+    await save.click();
+    await expect(confirmation).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await confirmation.fill(password);
+    await save.click();
     await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(page.getByRole('form', { name: 'Sign in', exact: true })).toBeVisible();
     await page.getByLabel('Username', { exact: true }).fill(administrator);
@@ -674,6 +681,24 @@ test('settings tiles, contextual navigation and aligned fields', async ({ page, 
     await expect(cleanup).toHaveValue('14');
   });
   await nav.getByRole('link', { name: 'General & security' }).click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
+    'Host',
+    'Security',
+    'Proxy',
+    'Logging',
+    'Updates',
+    'Scheduled Tasks',
+    'Backups',
+  ]);
+  await expect(page.getByLabel('Bind address', { exact: true })).toHaveAttribute('readonly', '');
+  await expect(page.getByLabel('Port number', { exact: true })).toHaveValue(
+    new URL(process.env.LUDUS_E2E_URL ?? 'http://127.0.0.1:8080').port,
+  );
+  await expect(page.getByLabel('URL base', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Password confirmation', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Folder', { exact: true })).toHaveValue(/Backups[\\/]scheduled$/);
   const field = page.getByLabel('Instance name', { exact: true });
   const fieldLabel = page.getByText('Instance name', { exact: true });
   await expect(field).toBeVisible();

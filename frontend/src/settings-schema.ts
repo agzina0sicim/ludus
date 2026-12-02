@@ -247,11 +247,12 @@ export const mediaSections = [
       {
         ...number('maximumArchiveEntries', 'Maximum archive entries', 1, 1000000),
         placeholder: '100000',
+        hint: 'Limits the number of entries processed when importing ZIP and 7z downloads.',
       },
       {
         ...number('maximumExtractedBytes', 'Maximum extracted bytes', 1, 17592186044416),
         placeholder: '536870912000',
-        hint: 'Maximum total size of files extracted from one archive. Example: 536870912000 bytes (500 GiB).',
+        hint: 'Limits the combined size of extracted files for a download. Example: 536870912000 bytes (500 GiB).',
       },
     ],
   },
@@ -296,15 +297,31 @@ export const mediaSections = [
   },
 ];
 export const mediaFields = mediaSections.flatMap(({ fields }) => fields);
-export const generalFields = [
-  text('instanceName', 'Instance name'),
-  number('downloadRefreshIntervalSeconds', 'Download interval (seconds)', 5, 3600),
-  number('libraryScanIntervalHours', 'Scan interval (hours)', 1, 8760),
-  number('healthCheckIntervalMinutes', 'Health check (minutes)', 1, 1440),
-  number('backupIntervalHours', 'Backup interval (hours)', 1, 8760),
-  number('backupRetentionCount', 'Backup retention count', 1, 1000),
-  number('mediaLinkLifetimeSeconds', 'Media link lifetime (seconds)', 30, 3600),
+export const hostFields = [
+  { ...text('instanceName', 'Instance name'), hint: 'Name shown in the browser tab.' },
 ];
+export const taskIntervalFields = [
+  number('downloadRefreshIntervalSeconds', 'Download refresh interval (seconds)', 5, 3600),
+  number('libraryScanIntervalHours', 'Library scan interval (hours)', 1, 8760),
+  number('healthCheckIntervalMinutes', 'Health check interval (minutes)', 1, 1440),
+];
+export const backupFields = [
+  {
+    ...number('backupIntervalHours', 'Interval (hours)', 1, 8760),
+    hint: 'Time between automatic backups.',
+  },
+  {
+    ...number('backupRetentionCount', 'Retention (backups)', 1, 1000),
+    hint: 'Number of automatic backups to keep.',
+  },
+];
+export const mediaLinkFields = [
+  {
+    ...number('mediaLinkLifetimeSeconds', 'Media link lifetime (seconds)', 30, 3600),
+    hint: 'How long a signed download link remains valid.',
+  },
+];
+export const generalFields = [...hostFields, ...taskIntervalFields, ...backupFields, ...mediaLinkFields];
 export const metadataLanguageFields = [
   select('metadataLanguage', 'Preferred metadata language', ['de', 'en', 'fr', 'es', 'it', 'pt']),
 ];
@@ -335,10 +352,23 @@ export const dateDisplayFields = [
   select('longDateFormat', 'Long date format', ['dddd, d. MMMM yyyy', 'd. MMMM yyyy', 'MMMM d, yyyy']),
   toggle('use12HourTime', '12-hour time format'),
 ];
-export const securityFields = [
-  select('authenticationMethod', 'Authentication method', ['Forms', 'Basic']),
-  field('username', 'Username', { required: true, maxLength: 128 }),
-  toggle('trustForwardedHeaders', 'Trust proxy headers'),
-  number('forwardLimit', 'Maximum proxy hops', 1, 10),
-  list('trustedProxyNetworks', 'Trusted private CIDR networks'),
+export const loginFields = [
+  {
+    ...select('authenticationMethod', 'Authentication method', ['Forms', 'Basic']),
+    hint: 'Choose the sign-in page or the browser’s HTTP Basic prompt. Basic requires HTTPS.',
+  },
+  field('username', 'Username', { required: true, maxLength: 128, placeholder: 'admin' }),
 ];
+export const proxyFields = [
+  {
+    ...toggle('trustForwardedHeaders', 'Trust proxy headers'),
+    hint: 'Accept forwarded address and protocol headers from the trusted networks below.',
+  },
+  number('forwardLimit', 'Maximum proxy hops', 1, 10),
+  {
+    ...list('trustedProxyNetworks', 'Trusted networks'),
+    placeholder: '192.168.1.10/32, 127.0.0.1/32',
+    hint: 'Enter the private or loopback CIDRs of your reverse proxies, separated by commas. Use /32 for a single IPv4 address.',
+  },
+];
+export const securityFields = [...loginFields, ...proxyFields];

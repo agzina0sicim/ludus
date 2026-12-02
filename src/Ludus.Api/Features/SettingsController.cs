@@ -2,8 +2,11 @@ using System.ComponentModel.DataAnnotations;
 using Ludus.Application.Releases;
 using Ludus.Domain.Common;
 using Ludus.Domain.Library;
+using Ludus.Infrastructure.Configuration;
 using Ludus.Infrastructure.Imports;
 using Ludus.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,6 +32,26 @@ public sealed class SettingsController(AppDbContext database, ReleaseParser pars
 {
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken cancellationToken) => Ok(ConfigurationSupport.View(await database.AppSettings.AsNoTracking().SingleAsync(cancellationToken)));
+    [HttpGet("runtime")]
+    public IActionResult Runtime([FromServices] IServer server, [FromServices] IConfiguration configuration, [FromServices] LudusPaths paths)
+    {
+        var addresses = server.Features.Get<IServerAddressesFeature>()?.Addresses ?? [];
+        var listeners = addresses.Select(BindingAddress.Parse).Select(address => new
+        {
+            host = address.Host,
+            port = address.Port > 0 ? (int?)address.Port : null,
+            scheme = address.Scheme
+        }).ToArray();
+        var hosts = (configuration["AllowedHosts"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return Ok(new
+        {
+            listeners,
+            allowedHosts = hosts.Contains("*") ? Array.Empty<string>() : hosts,
+            urlBase = Request.PathBase.Value ?? "",
+            backupDirectory = paths.BackupDirectory
+        });
+    }
+
     [HttpGet("capabilities")]
     public IActionResult Capabilities() => Ok(new
     {

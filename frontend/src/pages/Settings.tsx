@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { Plus, Pencil, Trash2, Save } from 'lucide-react';
 import { api, resetCsrf } from '../api';
@@ -94,11 +94,14 @@ function MediaSettings() {
         </>
     );
 }
-type SettingsFormSection = {
-    title: string;
-    fields: FormField[];
-    preview?: (values: Values) => ReactNode;
-};
+type SettingsFormSection =
+    | {
+          title: string;
+          fields: FormField[];
+          beforeFields?: ReactNode;
+          preview?: (values: Values) => ReactNode;
+      }
+    | { title: string; content: ReactNode };
 
 function SettingsForm({ sections, compact = false }: { sections: SettingsFormSection[]; compact?: boolean }) {
     const formId = useId();
@@ -109,6 +112,7 @@ function SettingsForm({ sections, compact = false }: { sections: SettingsFormSec
     const [error, setError] = useState<unknown>();
     const dirty = Object.keys(changes).length > 0;
     const values = { ...data.data, ...changes };
+    const editableFields = sections.flatMap((section) => ('fields' in section ? section.fields : []));
     return (
         <>
             <SettingsActions>
@@ -150,37 +154,37 @@ function SettingsForm({ sections, compact = false }: { sections: SettingsFormSec
                         setBusy(false);
                     }
                 }}
-            >
-                <fieldset disabled={busy}>
-                    {sections.map(({ title, fields, preview }) => (
-                        <section className="settings-section" key={title}>
-                            <h2>{title}</h2>
-                            {data.data && (
-                                <div className="settings-form">
-                                    <Fields
-                                        compact={compact}
-                                        fields={fields}
-                                        values={values}
-                                        onChange={(next) => {
-                                            const current = data.data;
-                                            setChanges(
-                                                Object.fromEntries(
-                                                    sections
-                                                        .flatMap((section) => section.fields)
-                                                        .filter(({ key }) => next[key] !== current?.[key])
-                                                        .map(({ key }) => [key, next[key]]),
-                                                ),
-                                            );
-                                        }}
-                                    />
-                                    {preview?.(values)}
-                                </div>
-                            )}
-                        </section>
-                    ))}
-                    {!data.data && data.loading && <Loading />}
-                </fieldset>
-            </form>
+            />
+            {sections.map((section) => {
+                if ('content' in section) return <Fragment key={section.title}>{section.content}</Fragment>;
+                return (
+                    <section className="settings-section" key={section.title}>
+                        <h2>{section.title}</h2>
+                        {data.data && (
+                            <fieldset className="settings-form" disabled={busy}>
+                                {section.beforeFields}
+                                <Fields
+                                    form={formId}
+                                    compact={compact}
+                                    fields={section.fields}
+                                    values={values}
+                                    onChange={(next) => {
+                                        setChanges(
+                                            Object.fromEntries(
+                                                editableFields
+                                                    .filter(({ key }) => next[key] !== data.data?.[key])
+                                                    .map(({ key }) => [key, next[key]]),
+                                            ),
+                                        );
+                                    }}
+                                />
+                                {section.preview?.(values)}
+                            </fieldset>
+                        )}
+                    </section>
+                );
+            })}
+            {!data.data && data.loading && <Loading />}
         </>
     );
 }
@@ -1023,19 +1027,114 @@ function ConnectSettings() {
     );
 }
 function GeneralSettings() {
+    const runtime = useResource<RuntimeSettings>('settings/runtime');
     return (
         <>
+            <ErrorBox error={runtime.error} retry={runtime.reload} />
             <SettingsForm
                 sections={[
                     {
-                        title: 'General & schedules',
-                        fields: schema.generalFields,
+                        title: 'Host',
+                        fields: [...schema.hostFields, ...schema.mediaLinkFields],
+                        beforeFields: runtime.data && <HostDetails runtime={runtime.data} />,
+                        preview: () =>
+                            runtime.data && (
+                                <Field
+                                    label="HTTPS listener"
+                                    hint="TLS on the Ludus server itself. A reverse proxy can terminate TLS separately."
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={runtime.data.listeners.some(
+                                            ({ scheme }) => scheme === 'https',
+                                        )}
+                                        disabled
+                                    />
+                                </Field>
+                            ),
+                    },
+                    { title: 'Security', content: <SecuritySettings /> },
+                    {
+                        title: 'Logging',
+                        content: (
+                            <SettingsLinks title="Logging">
+                                <Link className="button" to="/system/logs">
+                                    View logs
+                                </Link>
+                            </SettingsLinks>
+                        ),
+                    },
+                    {
+                        title: 'Updates',
+                        content: (
+                            <SettingsLinks title="Updates">
+                                <Link className="button" to="/system">
+                                    View installed version
+                                </Link>
+                                <a
+                                    className="button"
+                                    href="https://github.com/agzina0sicim/ludus#sicherungen-restore-und-updates"
+                                >
+                                    Update instructions
+                                </a>
+                            </SettingsLinks>
+                        ),
+                    },
+                    {
+                        title: 'Scheduled Tasks',
+                        fields: schema.taskIntervalFields,
+                    },
+                    {
+                        title: 'Backups',
+                        fields: schema.backupFields,
+                        beforeFields: runtime.data && (
+                            <Field label="Folder" hint="Location of automatic backups on the Ludus server.">
+                                <input readOnly value={runtime.data.backupDirectory} />
+                            </Field>
+                        ),
                     },
                 ]}
             />
-            <SecuritySettings />
-            <ApiKeySettings />
         </>
+    );
+}
+type RuntimeSettings = {
+    listeners: { host: string; port: number | null; scheme: string }[];
+    allowedHosts: string[];
+    urlBase: string;
+    backupDirectory: string;
+};
+function HostDetails({ runtime }: { runtime: RuntimeSettings }) {
+    const hosts = [...new Set(runtime.listeners.map(({ host }) => host))];
+    const ports = [...new Set(runtime.listeners.flatMap(({ port }) => (port === null ? [] : [port])))];
+    return (
+        <>
+            <Field label="Bind address" hint="Listening addresses from the server configuration.">
+                <input readOnly value={hosts.join(', ')} />
+            </Field>
+            <Field label="Port number" hint="Listening ports from the server configuration.">
+                <input readOnly value={ports.join(', ')} />
+            </Field>
+            <Field label="URL base" hint="An empty value means Ludus is served from the root path.">
+                <input readOnly value={runtime.urlBase} />
+            </Field>
+            <Field
+                label="Allowed hosts"
+                hint="Example: ludus, ludus.example.com, 192.168.0.100. An empty value allows all hostnames."
+            >
+                <input readOnly value={runtime.allowedHosts.join(', ')} />
+            </Field>
+        </>
+    );
+}
+function SettingsLinks({ title, children }: { title: string; children: ReactNode }) {
+    return (
+        <section className="settings-section">
+            <h2>{title}</h2>
+            <div className="settings-form">
+                <div className="actions section-footer">{children}</div>
+            </div>
+        </section>
     );
 }
 function UiSettings() {
@@ -1071,43 +1170,83 @@ function SecuritySettings() {
     const data = useResource<Values>('auth/security');
     const [changes, setChanges] = useState<Values>({});
     const [password, setPassword] = useState('');
+    const [passwordConfirmation, setPasswordConfirmation] = useState('');
+    const [validatePassword, setValidatePassword] = useState(false);
     const [confirm, setConfirm] = useState(false);
     const values = { ...data.data, ...changes };
+    const passwordsMatch = password === passwordConfirmation;
     return (
-        <section className="settings-section">
-            <h2>Login &amp; reverse proxy</h2>
+        <>
             <ErrorBox error={data.error} retry={data.reload} />
             {data.data ? (
                 <form
-                    className="settings-form"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        setConfirm(true);
+                        setValidatePassword(true);
+                        if (passwordsMatch) setConfirm(true);
                     }}
                 >
-                    <Fields fields={schema.securityFields} values={values} onChange={setChanges} />
-                    <Field
-                        label="New password (empty = unchanged)"
-                        hint="At least 12 characters. A new username requires a new password."
-                    >
-                        <input
-                            type="password"
-                            autoComplete="new-password"
-                            minLength={12}
-                            maxLength={1024}
-                            required={values.username !== data.data.username}
-                            value={password}
-                            onChange={(event) => setPassword(event.target.value)}
-                        />
-                    </Field>
-                    <div className="section-footer">
-                        <Button type="submit" variant="primary">
-                            Save security settings
-                        </Button>
-                    </div>
+                    <section className="settings-section">
+                        <h2>Security</h2>
+                        <div className="settings-form">
+                            <Fields fields={schema.loginFields} values={values} onChange={setChanges} />
+                            <Field
+                                label="Password"
+                                hint="Use at least 12 characters. Leave empty to keep your current password. A new username requires a new password."
+                            >
+                                <input
+                                    type="password"
+                                    autoComplete="new-password"
+                                    minLength={12}
+                                    maxLength={1024}
+                                    required={values.username !== data.data.username}
+                                    value={password}
+                                    onChange={(event) => setPassword(event.target.value)}
+                                />
+                            </Field>
+                            <Field
+                                label="Password confirmation"
+                                hint={
+                                    validatePassword && !passwordsMatch
+                                        ? 'Passwords must match.'
+                                        : 'Enter the new password again.'
+                                }
+                            >
+                                <input
+                                    type="password"
+                                    autoComplete="new-password"
+                                    maxLength={1024}
+                                    required={password.length > 0}
+                                    aria-invalid={validatePassword && !passwordsMatch}
+                                    value={passwordConfirmation}
+                                    onChange={(event) => setPasswordConfirmation(event.target.value)}
+                                />
+                            </Field>
+                            <ApiKeySettings />
+                        </div>
+                    </section>
+                    <section className="settings-section">
+                        <h2>Proxy</h2>
+                        <div className="settings-form">
+                            <Fields
+                                compact
+                                fields={schema.proxyFields}
+                                values={values}
+                                onChange={setChanges}
+                            />
+                            <div className="section-footer">
+                                <Button type="submit" variant="primary">
+                                    Save security settings
+                                </Button>
+                            </div>
+                        </div>
+                    </section>
                 </form>
             ) : (
-                data.loading && <Loading />
+                <section className="settings-section">
+                    <h2>Security</h2>
+                    {data.loading && <Loading />}
+                </section>
             )}
             {confirm && (
                 <Confirm
@@ -1120,12 +1259,13 @@ function SecuritySettings() {
                             body: { ...payload(schema.securityFields, values), password: password || null },
                         });
                         setPassword('');
+                        setPasswordConfirmation('');
                         resetCsrf();
                         window.dispatchEvent(new Event('ludus:unauthorized'));
                     }}
                 />
             )}
-        </section>
+        </>
     );
 }
 function ApiKeySettings() {
@@ -1133,20 +1273,18 @@ function ApiKeySettings() {
     const [key, setKey] = useState('');
     const [confirm, setConfirm] = useState(false);
     return (
-        <section className="settings-section">
-            <h2>API-Key</h2>
-            <div className="panel">
+        <>
+            <Field label="API Key" hint="Used by external applications to connect to Ludus.">
+                <input
+                    readOnly
+                    value={key}
+                    placeholder="Hidden"
+                    autoComplete="off"
+                    onFocus={(event) => event.target.select()}
+                />
                 <div className="actions">
                     {key ? (
                         <>
-                            <Field label="API-Key">
-                                <input
-                                    readOnly
-                                    value={key}
-                                    autoComplete="off"
-                                    onFocus={(event) => event.target.select()}
-                                />
-                            </Field>
                             <Action
                                 run={async () => {
                                     await navigator.clipboard.writeText(key);
@@ -1170,7 +1308,7 @@ function ApiKeySettings() {
                         Reset API key
                     </Button>
                 </div>
-            </div>
+            </Field>
             {confirm && (
                 <Confirm
                     title="Reset API key?"
@@ -1187,6 +1325,6 @@ function ApiKeySettings() {
                     }}
                 />
             )}
-        </section>
+        </>
     );
 }

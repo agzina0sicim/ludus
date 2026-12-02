@@ -69,11 +69,13 @@ export function Fields({
     values,
     onChange,
     compact = false,
+    form,
 }: {
     fields: FormField[];
     values: Values;
     onChange: (values: Values) => void;
     compact?: boolean;
+    form?: string;
 }) {
     return (
         <div className="form-grid">
@@ -85,6 +87,7 @@ export function Fields({
                         <Field key={field.key} label={field.label} hint={field.hint}>
                             <input
                                 type="checkbox"
+                                form={form}
                                 checked={Boolean(value)}
                                 onChange={(event) => update(event.target.checked)}
                             />
@@ -95,6 +98,7 @@ export function Fields({
                         <label className="check field-check" key={field.key}>
                             <input
                                 type="checkbox"
+                                form={form}
                                 checked={Boolean(value)}
                                 onChange={(event) => update(event.target.checked)}
                             />
@@ -112,6 +116,7 @@ export function Fields({
                             value={value}
                             configured={Boolean(values[field.key + 'Configured'])}
                             compact={compact}
+                            form={form}
                             update={update}
                         />
                     );
@@ -124,6 +129,7 @@ export function Fields({
                     <Field key={field.key} label={field.label} hint={field.hint}>
                         {field.type === 'select' ? (
                             <select
+                                form={form}
                                 value={string}
                                 required={field.required}
                                 onChange={(event) => update(event.target.value)}
@@ -136,6 +142,7 @@ export function Fields({
                             </select>
                         ) : field.type === 'textarea' ? (
                             <textarea
+                                form={form}
                                 value={string}
                                 required={field.required}
                                 maxLength={field.maxLength ?? 4096}
@@ -143,6 +150,7 @@ export function Fields({
                             />
                         ) : (
                             <input
+                                form={form}
                                 type={
                                     field.type === 'number' || field.type === 'nullableNumber'
                                         ? 'number'
@@ -175,12 +183,14 @@ function SecretField({
     value,
     configured,
     compact,
+    form,
     update,
 }: {
     field: FormField;
     value: unknown;
     configured: boolean;
     compact: boolean;
+    form?: string;
     update: (next: unknown) => void;
 }) {
     const [mode, setMode] = useState(configured ? 'keep' : 'replace');
@@ -199,6 +209,7 @@ function SecretField({
         >
             {(!compact || configured) && (
                 <select
+                    form={form}
                     aria-label={`${field.label}: ${'action'}`}
                     value={mode}
                     onChange={(event) => {
@@ -213,6 +224,7 @@ function SecretField({
             )}
             {mode === 'replace' && (
                 <input
+                    form={form}
                     aria-label={field.label}
                     type="password"
                     autoComplete="new-password"
