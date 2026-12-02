@@ -18,7 +18,10 @@ const list = (key: string, label: string, numeric = false) =>
     hint: 'Separate with commas',
     ...(numeric ? { pattern: '[0-9,\\s]*' } : {}),
   });
-export const rootFields = [text('name', 'Name'), text('path', 'Absolute directory path', 4096)];
+export const rootFields = [
+  { ...text('name', 'Name'), placeholder: 'ROMs' },
+  { ...text('path', 'Absolute directory path', 4096), placeholder: '/roms' },
+];
 export const platformFields = [
   text('name', 'Name'),
   field('slug', 'Slug', { required: true, pattern: '[a-z0-9-]{1,64}', maxLength: 64 }),
@@ -186,37 +189,113 @@ export const profileFields = [
   toggle('allowDlc', 'Allow DLC'),
 ];
 export const formatFields = [text('name', 'Name'), select('matchMode', 'Combine rules', ['All', 'Any'])];
-export const mediaFields = [
-  text('namingSchema', 'Naming schema', 512),
-  toggle('useCanonicalDatNames', 'Use canonical DAT names'),
-  toggle('preferHardlinks', 'Prefer hardlinks'),
-  toggle('renameFiles', 'Rename files'),
-  toggle('createEmptyFolders', 'Create empty game folders'),
-  toggle('deleteEmptyFolders', 'Delete empty managed game folders'),
-  toggle('skipFreeSpaceCheck', 'Skip free space check'),
-  field('minimumFreeSpaceBytes', 'Minimum free space (bytes)', {
-    type: 'number',
-    required: true,
-    min: 0,
-    max: Number.MAX_SAFE_INTEGER,
-    hint: '0 allows the target to be filled completely; hardlinks need no additional file-content space.',
-  }),
-  field('filePermissions', 'File permissions (octal)', {
-    required: true,
-    pattern: '0[0-7]{3}',
-    maxLength: 4,
-  }),
-  field('directoryPermissions', 'Directory permissions (octal)', {
-    required: true,
-    pattern: '0[0-7]{3}',
-    maxLength: 4,
-  }),
-  field('mediaGroup', 'Optional media group', { maxLength: 128 }),
-  text('recyclingBinPath', 'Recycling bin path', 4096),
-  number('recyclingRetentionDays', 'Recycling retention (days)', 1, 3650),
-  number('maximumArchiveEntries', 'Maximum archive entries', 1, 1000000),
-  number('maximumExtractedBytes', 'Maximum extracted bytes', 1, 17592186044416),
+const bytesPerMiB = 1024 ** 2;
+export const mediaSections = [
+  {
+    title: 'Game Naming',
+    fields: [
+      {
+        ...toggle('renameFiles', 'Rename game files'),
+        hint: 'When off, Ludus keeps the original file name.',
+      },
+      {
+        ...toggle('useCanonicalDatNames', 'Use canonical DAT names'),
+        hint: 'When renaming is enabled, use the canonical name for a single file with an unambiguous DAT match.',
+      },
+      {
+        ...text('namingSchema', 'Game folder and file format', 512),
+        placeholder: '{Game Title} ({Year})/{Game Title} ({Region}).{ext}',
+        hint: 'Example format output: Super Mario World (1990)/Super Mario World (USA).sfc. Separate folders with / and use {Game Title}, {Year}, {Region}, and {ext}.',
+      },
+    ],
+  },
+  {
+    title: 'Folders',
+    fields: [
+      {
+        ...toggle('createEmptyFolders', 'Create empty game folders'),
+        hint: 'Create missing folders for monitored games during a library scan.',
+      },
+      {
+        ...toggle('deleteEmptyFolders', 'Delete empty game folders'),
+        hint: 'During a scan, remove empty folders managed by Ludus if the game is unmonitored or empty folder creation is off.',
+      },
+    ],
+  },
+  {
+    title: 'Importing',
+    fields: [
+      {
+        ...toggle('skipFreeSpaceCheck', 'Skip free space check'),
+        hint: 'Use this when Ludus cannot detect the free space on the destination volume.',
+      },
+      {
+        ...number(
+          'minimumFreeSpaceBytes',
+          'Minimum free space (MiB)',
+          0,
+          Number.MAX_SAFE_INTEGER / bytesPerMiB,
+        ),
+        bytesPerUnit: bytesPerMiB,
+        placeholder: '100',
+        hint: 'Keep at least this much space free after an import. Set to 0 to allow the destination to fill.',
+      },
+      {
+        ...toggle('preferHardlinks', 'Use hardlinks instead of copying'),
+        hint: 'Hardlinks use no extra space for file contents. Ludus copies the file when it cannot link it.',
+      },
+      {
+        ...number('maximumArchiveEntries', 'Maximum archive entries', 1, 1000000),
+        placeholder: '100000',
+      },
+      {
+        ...number('maximumExtractedBytes', 'Maximum extracted bytes', 1, 17592186044416),
+        placeholder: '536870912000',
+        hint: 'Maximum total size of files extracted from one archive. Example: 536870912000 bytes (500 GiB).',
+      },
+    ],
+  },
+  {
+    title: 'File Management',
+    fields: [
+      {
+        ...text('recyclingBinPath', 'Recycling bin', 4096),
+        placeholder: '/config/RecyclingBin',
+        hint: 'Ludus stores replaced game files here. Use an absolute path outside all root folders.',
+      },
+      {
+        ...number('recyclingRetentionDays', 'Recycling bin cleanup (days)', 1, 3650),
+        placeholder: '7',
+        hint: 'Ludus cleans up recycled files from completed imports after this many days.',
+      },
+    ],
+  },
+  {
+    title: 'Permissions',
+    fields: [
+      field('directoryPermissions', 'Folder permissions (octal)', {
+        required: true,
+        pattern: '0[0-7]{3}',
+        maxLength: 4,
+        placeholder: '0755',
+        hint: 'Linux example: 0755 (drwxr-xr-x). Applied to newly created folders.',
+      }),
+      field('filePermissions', 'File permissions (octal)', {
+        required: true,
+        pattern: '0[0-7]{3}',
+        maxLength: 4,
+        placeholder: '0644',
+        hint: 'Linux example: 0644 (-rw-r--r--). Hardlinked files keep the source permissions.',
+      }),
+      field('mediaGroup', 'Media group', {
+        maxLength: 128,
+        placeholder: 'media',
+        hint: 'Optional Linux group name for new folders and copied files.',
+      }),
+    ],
+  },
 ];
+export const mediaFields = mediaSections.flatMap(({ fields }) => fields);
 export const generalFields = [
   text('instanceName', 'Instance name'),
   number('downloadRefreshIntervalSeconds', 'Download interval (seconds)', 5, 3600),

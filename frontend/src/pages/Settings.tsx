@@ -51,6 +51,7 @@ function MediaSettings() {
     const [monitor, setMonitor] = useState<Row>();
     return (
         <>
+            <SettingsForm sections={schema.mediaSections} compact />
             <CrudSection
                 title="Root Folders"
                 endpoint="root-folders"
@@ -61,7 +62,6 @@ function MediaSettings() {
                     { key: 'path', label: 'Path' },
                 ]}
             />
-            <SettingsForm sections={[{ title: 'Import & naming', fields: schema.mediaFields }]} />
             <CrudSection
                 title="Platforms"
                 endpoint="platforms"
@@ -100,7 +100,7 @@ type SettingsFormSection = {
     preview?: (values: Values) => ReactNode;
 };
 
-function SettingsForm({ sections }: { sections: SettingsFormSection[] }) {
+function SettingsForm({ sections, compact = false }: { sections: SettingsFormSection[]; compact?: boolean }) {
     const formId = useId();
     const data = useResource<Row>('settings');
     const toast = useToast();
@@ -158,6 +158,7 @@ function SettingsForm({ sections }: { sections: SettingsFormSection[] }) {
                             {data.data && (
                                 <div className="settings-form">
                                     <Fields
+                                        compact={compact}
                                         fields={fields}
                                         values={values}
                                         onChange={(next) => {

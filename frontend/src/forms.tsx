@@ -28,6 +28,8 @@ export type FormField = {
     max?: number;
     maxLength?: number;
     pattern?: string;
+    placeholder?: string;
+    bytesPerUnit?: number;
     hint?: string;
     readOnly?: boolean;
 };
@@ -39,7 +41,15 @@ export function payload(fields: FormField[], values: Values): Values {
                 return [field.key, value === undefined || value === null ? null : String(value)];
             if (field.type === 'nullableNumber')
                 return [field.key, value === '' || value == null ? null : Number(value)];
-            if (field.type === 'number') return [field.key, Number(value)];
+            if (field.type === 'number') {
+                const number = Number(value);
+                return [
+                    field.key,
+                    field.bytesPerUnit && typeof value === 'string'
+                        ? Math.round(number * field.bytesPerUnit)
+                        : number,
+                ];
+            }
             if (field.type === 'list' || field.type === 'numbers') {
                 const list = Array.isArray(value)
                     ? value
@@ -105,7 +115,11 @@ export function Fields({
                             update={update}
                         />
                     );
-                const string = Array.isArray(value) ? value.join(', ') : String(value ?? '');
+                const displayValue =
+                    field.bytesPerUnit && typeof value === 'number' ? value / field.bytesPerUnit : value;
+                const string = Array.isArray(displayValue)
+                    ? displayValue.join(', ')
+                    : String(displayValue ?? '');
                 return (
                     <Field key={field.key} label={field.label} hint={field.hint}>
                         {field.type === 'select' ? (
@@ -144,8 +158,9 @@ export function Fields({
                                 max={field.max}
                                 maxLength={field.maxLength ?? 4096}
                                 pattern={field.pattern}
+                                placeholder={field.placeholder}
                                 readOnly={field.readOnly}
-                                step={1}
+                                step={field.bytesPerUnit ? 'any' : 1}
                                 onChange={(event) => update(event.target.value)}
                             />
                         )}

@@ -9,16 +9,16 @@ public sealed class AppSettings : Entity
     public string NamingSchema { get; set; } = "{Game Title} ({Year})/{Game Title} ({Region}).{ext}";
     public bool UseCanonicalDatNames { get; set; }
     public bool PreferHardlinks { get; set; } = true;
-    public bool RenameFiles { get; set; } = true;
+    public bool RenameFiles { get; set; }
     public bool CreateEmptyFolders { get; set; }
     public bool DeleteEmptyFolders { get; set; }
     public bool SkipFreeSpaceCheck { get; set; }
-    public long MinimumFreeSpaceBytes { get; set; } = 1073741824;
-    public string FilePermissions { get; set; } = "0664";
-    public string DirectoryPermissions { get; set; } = "0775";
+    public long MinimumFreeSpaceBytes { get; set; } = 100 * 1024 * 1024;
+    public string FilePermissions { get; set; } = "0644";
+    public string DirectoryPermissions { get; set; } = "0755";
     public string? MediaGroup { get; set; }
     public required string RecyclingBinPath { get; set; }
-    public int RecyclingRetentionDays { get; set; } = 30;
+    public int RecyclingRetentionDays { get; set; } = 7;
     public int BackupRetentionCount { get; set; } = 7;
     public int RssIntervalMinutes { get; set; } = 15;
     public int MinimumAgeMinutes { get; set; }

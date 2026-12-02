@@ -1861,12 +1861,12 @@
     text-align: right;
     padding-top: 7px;
   }
-  .compact-editor .field > input[type='checkbox'],
-  .compact-editor .field:has(> input[type='checkbox']) > small {
+  .settings-form .field > input[type='checkbox'],
+  .settings-form .field:has(> input[type='checkbox']) > small {
     grid-row: 1;
     margin-top: 7px;
   }
-  .compact-editor .field:has(> input[type='checkbox']) > small {
+  .settings-form .field:has(> input[type='checkbox']) > small {
     margin-left: 27px;
   }
 }

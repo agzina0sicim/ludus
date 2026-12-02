@@ -638,6 +638,41 @@ test('settings tiles, contextual navigation and aligned fields', async ({ page, 
       name: /^(Download clients|Completed Download Handling|Remote Path Mappings)$/,
     }),
   ).toHaveText(['Download clients', 'Completed Download Handling', 'Remote Path Mappings']);
+  await test.step('media management order, defaults and storage units', async () => {
+    await nav.getByRole('link', { name: 'Media management', exact: true }).click();
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 2 })).toHaveText([
+      'Game Naming',
+      'Folders',
+      'Importing',
+      'File Management',
+      'Permissions',
+      'Root Folders',
+      'Platforms',
+    ]);
+    await expect(main.getByLabel('Rename game files', { exact: true })).not.toBeChecked();
+    await expect(main.getByLabel('Use hardlinks instead of copying', { exact: true })).toBeChecked();
+    await expect(main.getByText(/Super Mario World \(1990\)\/Super Mario World \(USA\)\.sfc/)).toBeVisible();
+    await expect(main.getByLabel('Folder permissions (octal)', { exact: true })).toHaveValue('0755');
+    await expect(main.getByLabel('File permissions (octal)', { exact: true })).toHaveValue('0644');
+
+    const freeSpace = main.getByLabel('Minimum free space (MiB)', { exact: true });
+    const cleanup = main.getByLabel('Recycling bin cleanup (days)', { exact: true });
+    await expect(freeSpace).toHaveValue('100');
+    await expect(cleanup).toHaveValue('7');
+    await page.screenshot({ path: info.outputPath('media-management-desktop.png'), fullPage: true });
+    await freeSpace.fill('125.5');
+    await cleanup.fill('14');
+    await main.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Settings saved.', { exact: true })).toBeVisible();
+    expect(await authorized(request, 'settings')).toMatchObject({
+      minimumFreeSpaceBytes: 125.5 * 1024 ** 2,
+      recyclingRetentionDays: 14,
+    });
+    await page.reload();
+    await expect(freeSpace).toHaveValue('125.5');
+    await expect(cleanup).toHaveValue('14');
+  });
   await nav.getByRole('link', { name: 'General & security' }).click();
   const field = page.getByLabel('Instance name', { exact: true });
   const fieldLabel = page.getByText('Instance name', { exact: true });
