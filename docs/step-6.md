@@ -14,7 +14,7 @@
 - Bei Fehlern vor der Aktivierung wird ein zuvor laufender Dienst wieder gestartet. Nach Beginn der Aktivierung bleibt der Dienst bei einem Fehler gestoppt; ein möglicherweise migrierter Datenbestand wird nicht automatisch mit einem älteren Release geöffnet.
 - `Restart=always` ermöglicht auch den Neustart nach einem kontrollierten Restore-Exit. systemd begrenzt Schreibzugriff und Capabilities; individuelle Erweiterungen erfolgen über Drop-ins.
 
-Die [README](../README.md) beschreibt Docker Compose, Proxmox-UID-Mapping und Bind Mounts, Installation, Ersteinrichtung, Prowlarr/Jackett, Download-Clients, Remote Path Mappings, Hardlink-Prüfung, Reverse Proxy, Backups, Updates und Fehlerdiagnose.
+Das [Betriebshandbuch](operations.md) beschreibt Docker Compose, Proxmox-UID-Mapping und Bind Mounts, Ersteinrichtung, Integrationen, Hardlinks, Reverse Proxy, Backups, Updates und Fehlerdiagnose.
 
 ## Prüfung vom 27.11.2026
 
