@@ -1,74 +1,84 @@
-# Schritt 5 – React-Oberfläche
+<a name="schritt-5--react-oberfläche"></a>
 
-Die Oberfläche verwendet React, TypeScript, React Router, Vite, Tailwind CSS und den SignalR-JavaScript-Client. Sie arbeitet mit den APIs aus Schritt 4; es gibt keine produktiven Beispieldaten oder simulierten Aktionen. Die vorhandenen Docker-Build-Stages übernehmen `frontend/dist` nach `wwwroot`.
+# Step 5 — React web interface
 
-## Ansichten
+The UI uses React, TypeScript, React Router, Vite, Tailwind CSS, and the SignalR JavaScript client. It works against the APIs from Step 4. The Docker build copies `frontend/dist` to `wwwroot`.
 
-| Route | Funktionen |
+<a name="ansichten"></a>
+
+## Views
+
+| Route | Features |
 | --- | --- |
-| `/` | Poster- und Tabellenansicht, Suchfeld, Plattform-/Root-Folder-/Status-/DAT-Filter, serverseitige Seitennavigation und gezielter Library-Scan |
-| `/add` | Verzögerte Metadatensuche, IGDB/ScreenScraper/Plattform-Standard, manuelle Erfassung, Root Folder, Profil und Monitoring |
-| `/games/:id` | Metadaten und Cover, Base/Update/DLC-Dateien, Hashes, DAT-Status, signierter ROM-Download, Verlauf und interaktive Suche mit aufklappbaren Ablehnungsgründen |
-| `/activity` | Live-Warteschlange mit Fortschritt, Geschwindigkeit, ETA und Entfernen eines Auftrags |
-| `/activity/history` | Paginierter Ereignisverlauf |
-| `/activity/blocklist` | Permanente Sperren und Cooldowns einschließlich Entfernen |
-| `/settings/media` | Root Folders, Naming-Schema, Hardlinks, Papierkorb, Archivgrenzen und Plattformen einschließlich Monitoring aller zugehörigen Spiele |
-| `/settings/dat` | Plattformbezogener DAT-Upload, Aktivieren/Deaktivieren und Entfernen |
-| `/settings/profiles` | Plattformgebundene Profile, Mindest-Score, Upgrade-Cutoff, Regionen, Ausschlüsse und Format-Gewichtungen |
-| `/settings/formats` | Wiederverwendbare Custom Formats mit vollständigem Regel-Editor |
-| `/settings/indexers` | Torznab/Newznab, Mindestalter, Maximalgröße, RSS-Intervall, Kategorien, Protokoll, Credentials und Verbindungstest |
-| `/settings/clients` | qBittorrent/Transmission/SABnzbd, Completed Download Handling, getrennte Ersatzsuche, Kategorie `ludus`, Bereinigung und Remote Path Mappings |
-| `/settings/metadata` | Bevorzugte Metadatensprache, verschlüsselte Provider-Zugangsdaten, Cache-Dauer, Verbindungstest und System-ID-Liste |
-| `/settings/connect` | Mehrere Discord-/Gotify-/Telegram-/generische Webhooks, Ereignisauswahl und Testnachricht |
-| `/settings/ui` | Kurze und lange Datumsformate sowie Zeitformat |
-| `/settings/general` | Allgemeine Einstellungen, Forms-/Basic-Login, private Proxy-Netze sowie Integrations-API-Key-Anzeige und -Reset |
-| `/system` | Systeminformationen und Health-Warnungen |
-| `/system/tasks` | Aufgaben aktivieren/deaktivieren, manuell starten und Ausführungsverlauf |
-| `/system/backups` | Erstellen, herunterladen, validiert importieren, löschen und Wiederherstellung vorbereiten |
-| `/system/logs` | Logdatei-/Level-/Textfilter, optionale Aktualisierung und bereinigtes Diagnose-ZIP |
+| `/` | Poster and table views, search, platform/root/status/DAT filters, server-side pagination, and targeted library scans |
+| `/add` | Debounced metadata search, IGDB/ScreenScraper/platform default, manual entry, root folder, profile, and monitoring |
+| `/games/:id` | Metadata and covers, base/update/DLC files, hashes, DAT status, signed ROM downloads, history, and interactive search with expandable rejection reasons |
+| `/activity` | Live queue with progress, speed, ETA, and job removal |
+| `/activity/history` | Paginated event history |
+| `/activity/blocklist` | Permanent blocks and cooldowns, with removal |
+| `/settings/media` | Root folders, naming template, hardlinks, recycling, archive limits, platforms, and monitoring for associated games |
+| `/settings/dat` | DAT upload per platform, enable, disable, and remove |
+| `/settings/profiles` | Platform-specific profiles, minimum score, upgrade cutoff, regions, exclusions, and format weights |
+| `/settings/formats` | Reusable custom formats with rule editor |
+| `/settings/indexers` | Torznab/Newznab, minimum age, maximum size, RSS interval, categories, protocol, credentials, and connection testing |
+| `/settings/clients` | qBittorrent, Transmission, SABnzbd, Completed Download Handling, separate replacement search controls, the `ludus` category, cleanup, and Remote Path Mappings |
+| `/settings/metadata` | Preferred metadata language, encrypted provider credentials, cache duration, connection testing, and system ID list |
+| `/settings/connect` | Multiple Discord, Gotify, Telegram, or generic webhooks with event selection and test messages |
+| `/settings/ui` | Short and long date formats and time format |
+| `/settings/general` | General settings, Forms and Basic sign-in, trusted proxy networks, and viewing or resetting the integration API key |
+| `/system` | System information and health warnings |
+| `/system/tasks` | Enable, disable, or manually run tasks and view their history |
+| `/system/backups` | Create, download, validate and import, delete, or stage backups for restore |
+| `/system/logs` | File, level, and text filters, optional refresh, and a sanitized diagnostics ZIP |
 
-Die Oberfläche verwendet Englisch. Die bevorzugte Metadatensprache wird unter **Metadata** eingestellt. Technische Werte wie Release-Namen, Provider-Bezeichnungen und Original-Logs werden unverändert angezeigt.
+The UI is in English. Set the preferred language for game metadata under **Metadata**. Release names, provider names, and original log entries display as supplied.
 
-## Anmeldung und Secrets
+<a name="anmeldung-und-secrets"></a>
 
-- Beim ersten Start richtet der Browser ein Administratorkonto ausschließlich mit Benutzername, Passwort und Bestätigung ein. Forms verwendet die Ludus-Seite und ein HttpOnly-Cookie; Basic kann danach in den Sicherheitseinstellungen aktiviert werden und verwendet den nativen Browserdialog. Der API-Key ist ausschließlich für externe `X-Api-Key`-Integrationen vorgesehen.
-- Bei einer API-Key-only-Altinstanz ist das Browser-Setup gesperrt. Der Betreiber stoppt den Dienst und führt `Ludus.Api account set` lokal und interaktiv aus; ein anonymer Besucher kann die Instanz nicht übernehmen.
-- Jeder schreibende API-Aufruf erhält einen CSRF-Header. Nach Anmeldung und Schlüsselwechsel wird der Token erneut bezogen. Fehlgeschlagene Schreibaktionen werden nicht automatisch wiederholt.
-- Bei gespeicherten Secrets gibt es drei explizite Aktionen: unverändert lassen (`null`), ersetzen (neuer Wert) oder löschen (`""`). Der Server liefert ausschließlich die Konfiguriert-Flags zurück.
-- Formular-Payloads enthalten nur die erlaubten Request-Felder. IDs, Versionsinformationen und andere gelesene Datenbankfelder werden nicht zurückgeschrieben.
-- Cover und ROMs verwenden kurzlebige signierte URLs. Cover werden bei Bedarf geladen und ihre Links rechtzeitig erneuert. API-Keys werden nicht in Medien-URLs oder Bild-Tags eingesetzt.
-- Sicherheitsänderungen widerrufen alle Sitzungen und verbinden SignalR nach erneuter Anmeldung. Ein API-Key-Reset erfordert eine erneute Browseranmeldung; externe Anwendungen müssen ihren Key ebenfalls aktualisieren.
-- Entfernen und Wiederherstellen verwenden Bestätigungsdialoge. Ein Webhook-Test sendet tatsächlich eine Nachricht; ein Verbindungstest nutzt die zuvor gespeicherte Konfiguration.
+## Sign-in and secrets
 
-## Echtzeit und Fehlerbehandlung
+- At first start, the setup form creates an administrator account from a username, password, and confirmation. Forms authentication uses the Ludus page and an HttpOnly cookie. Enable Basic authentication later in the security settings to use the browser's native prompt. External integrations send the API key as `X-Api-Key`.
+- Legacy API-key-only installations require local setup. Stop the service and run `Ludus.Api account set` interactively.
+- Write requests include a CSRF header. The UI refreshes the token after sign-in or key rotation. Failed writes require a deliberate retry.
+- Keep a stored secret with `null`, replace it with a new value, or clear it with `""`. The server reports whether a secret is configured.
+- Forms send only fields defined by the request contract. The UI keeps IDs, version data, and other read-only database fields out of updates.
+- Cover images and ROM downloads use short-lived signed URLs. The UI loads covers on demand and renews expiring links. Media URLs and image tags use these signed links.
+- Security changes revoke sessions. SignalR reconnects after sign-in. API key rotation requires a fresh browser sign-in and updated credentials for external integrations.
+- Removal and restore actions require confirmation. Webhook tests send a real message. Connection tests use the saved configuration.
 
-`/hubs/activity` wird mit der Cookie-Session und einem CSRF-Header für die Aushandlung verbunden. Queue-, Import-, RSS-, Task-, Health- und Scan-Ereignisse aktualisieren die angezeigten Daten. Nach einer unterbrochenen Verbindung wird automatisch neu verbunden. Ergänzende Abfragen halten die Ansichten auch bei nicht verfügbarer Live-Verbindung aktuell.
+<a name="echtzeit-und-fehlerbehandlung"></a>
 
-Laufende Datenabfragen werden beim Wechsel der Ansicht oder Suchparameter abgebrochen. Späte Antworten können keine neueren Suchergebnisse überschreiben. Dialoge zeigen API-Fehler an und bleiben bei Fehlern geöffnet. Ein abgelaufener Login führt zurück zur Anmeldung.
+## Live updates and error handling
 
-Die responsive Sidebar besitzt Tastaturfokus-Begrenzung, Escape-Schließen und einen inaktiven Hintergrund auf kleinen Bildschirmen. Formular-Labels und Hinweise sind separat zugeordnet. Native Dialoge, sichtbare Fokusmarkierungen und reduzierte Animationen unterstützen die Tastaturbedienung.
+The browser connects to `/hubs/activity` with the session cookie and a CSRF header during negotiation. Queue, import, RSS, task, health, and scan events refresh the relevant views. The client reconnects after a disconnection. Polling supplements live updates.
 
-## Lokale Entwicklung
+The UI cancels in-flight reads when the view or search parameters change so late responses cannot overwrite newer results. Dialogs display API errors and stay open for correction. Expired sessions redirect to sign-in.
 
-Benötigt werden das .NET-10-SDK sowie Node.js 22.12 oder neuer; das Dockerfile verwendet Node 24.
+On small screens, the sidebar traps keyboard focus, closes with Escape, and makes the background inactive. Form labels and help text are associated separately. Native dialogs, visible focus indicators, and reduced motion support keyboard use.
 
-Im Repository-Stamm das Backend starten:
+<a name="lokale-entwicklung"></a>
+
+## Local development
+
+Install the .NET 10 SDK and Node.js 22.12 or later. The Dockerfile uses Node.js 24.
+
+Start the backend from the repository root.
 
 ```powershell
 $env:DOTNET_CLI_HOME = Join-Path $PWD '.local/dotnet'
 dotnet run --project src/Ludus.Api -c Release --no-launch-profile --urls http://127.0.0.1:8080
 ```
 
-In einem zweiten Terminal:
+In a second terminal, start the frontend.
 
 ```powershell
 npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run dev
 ```
 
-Die Oberfläche ist standardmäßig unter `http://127.0.0.1:5173` erreichbar. Vite leitet `/api` und `/hubs` einschließlich WebSockets an Port 8080 weiter. Der ursprüngliche Host bleibt erhalten, damit die Origin- und CSRF-Prüfungen auch im Entwicklungsbetrieb greifen. Unter Linux entspricht `npm.cmd` dem Befehl `npm`.
+The UI is available at `http://127.0.0.1:5173` by default. Vite proxies `/api` and `/hubs` to port 8080, including WebSocket traffic. It preserves the original host so origin and CSRF checks work in development. On Linux, use `npm` in place of `npm.cmd`.
 
-Für eine lokale Prüfung des Produktions-Builds:
+To check the production build locally, serve it from ASP.NET Core.
 
 ```powershell
 npm.cmd --prefix frontend run build
@@ -76,9 +86,11 @@ $env:ASPNETCORE_WEBROOT = Join-Path $PWD 'frontend/dist'
 dotnet run --project src/Ludus.Api -c Release --no-launch-profile --urls http://127.0.0.1:8080
 ```
 
-Diese Variante liefert die Anwendung einschließlich SPA-Fallback und Security-Headern direkt aus ASP.NET Core aus. `vite preview` allein stellt keine Backend-API bereit.
+ASP.NET Core provides the SPA fallback and security headers for this setup. Use the backend process for API requests.
 
-## Prüfungen
+<a name="prüfungen"></a>
+
+## Tests
 
 ```powershell
 npm.cmd --prefix frontend run format:check
@@ -89,11 +101,11 @@ dotnet test src/Ludus.sln -c Release --no-build --no-restore
 dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/Ludus.Infrastructure --startup-project src/Ludus.Api --configuration Release --no-build
 ```
 
-Die Frontend-Tests decken CSRF-Tokenwechsel, parallele Initialisierung, Session-Ablauf, nicht wiederholte Schreibaktionen, sichere Uploads/Medien-URLs, Secret-Payloads, Auswahlfeld-Labels, abgelehnte Releases und überholte Suchantworten ab.
+Frontend tests cover CSRF token changes, concurrent initialization, session expiry, write retry behavior, safe uploads and media URLs, secret payloads, select labels, rejected releases, and stale search responses.
 
-Die Playwright-Tests verändern Konfiguration und erzeugen Testdaten. Ausschließlich gegen eine separate Testinstanz ausführen, niemals gegen eine produktive Bibliothek. Sie erstellen künstliche ROM-Testdateien ohne Spielinhalte sowie passende Prüfsummen.
+Playwright tests edit configuration and create synthetic ROM fixtures and matching checksums. Run them against a dedicated test instance and library.
 
-Eine isolierte Instanz starten, bevor die Browser-Tests ausgeführt werden:
+Start the isolated instance before running the browser tests.
 
 ```powershell
 $env:DOTNET_CLI_HOME = Join-Path $PWD '.local/dotnet'
@@ -105,7 +117,7 @@ New-Item -ItemType Directory -Force -Path $env:Ludus__DownloadDirectory, $env:Lu
 dotnet run --project src/Ludus.Api -c Release --no-build --no-launch-profile --urls http://127.0.0.1:8080
 ```
 
-In einem zweiten Terminal im Repository-Stamm:
+Run the tests in a second terminal from the repository root.
 
 ```powershell
 $env:LUDUS_E2E_DIRECTORY = Join-Path $PWD '.local/frontend-qa'
@@ -114,12 +126,12 @@ $env:LUDUS_E2E_BROWSER = 'msedge'
 npm.cmd --prefix frontend run test:e2e
 ```
 
-Standardmäßig wird der lokal installierte Edge verwendet. Alternativ lässt sich mit `npx playwright install chromium` im Frontend-Ordner Chromium installieren und `LUDUS_E2E_BROWSER=chromium` setzen. Screenshots liegen unter `.local/frontend-e2e-results`; Traces, Videos und automatische Fehler-Screenshots sind wegen möglicher Credential-Felder ausgeschaltet.
+The default browser is locally installed Edge. To use Chromium, run `npx playwright install chromium` in the frontend directory and set `LUDUS_E2E_BROWSER=chromium`. Screenshots go to `.local/frontend-e2e-results`. Traces, video, and automatic failure screenshots are disabled to protect credential fields.
 
-Getestete Browser-Abläufe: Cookie-/Forms-Anmeldung, SignalR-Verbindung, Spielverwaltung, DAT-Import und Scan, Prüfsummen, signierter ROM-Download, sämtliche Ansichten, Custom Formats/Profil-Scores, allgemeine Einstellungen, DE/EN, mobile Navigation, Backup-Erstellung/-Download/-Import, Diagnose-Export und API-Key-Rotation.
+Browser coverage includes Forms sign-in, SignalR, game management, DAT import and scanning, checksums, signed ROM downloads, settings and library views, custom formats and scores, German and English metadata, mobile navigation, backup creation/download/import, diagnostics export, and API key rotation.
 
-Abschlussprüfung vom 27.11.2026: 12 Frontend-Tests, 8 Playwright-Abläufe und 146 Backend-Tests bestanden. TypeScript-/Vite-Produktionsbuild und Formatprüfung waren erfolgreich; der .NET-Release-Build lief ohne Warnungen und Fehler, und es bestehen keine ausstehenden EF-Modelländerungen. Die Browserprüfung nutzte eine isolierte Produktionsauslieferung und kontrollierte Desktop-/Mobilansichten, Konto-Setup, Forms-Login, SignalR, Profile/Formate, UI-Routen und die Live-Datumsvorschau.
+At the November 27, 2026 verification checkpoint, 12 frontend tests, 8 Playwright workflows, and 146 backend tests passed. The TypeScript/Vite production build and format check passed. The .NET release build finished without warnings or errors, and the EF model matched the latest migration. Browser tests used an isolated production instance and checked desktop and mobile layouts, initial account setup, Forms sign-in, SignalR, profiles and formats, UI routes, and the live date preview.
 
-Externe Provider, Indexer, Download-Clients und Webhooks benötigen eigene Zugangsdaten. Die Browserprüfung führt keine echten externen Downloads oder Webhook-Nachrichten aus. Der Restore-Dialog nutzt den validierten Restore-Endpunkt aus Schritt 4; ein vollständiger Restore benötigt anschließend den Neustart durch Docker/systemd oder einen manuellen Start.
+External providers, indexers, download clients, and webhooks require their own credentials. Browser tests exercise the local application. The restore dialog calls the validated endpoint from Step 4. To finish a restore, restart Ludus through Docker or systemd or start it manually.
 
-Schritt 6 (Proxmox-LXC-Installation und abschließende README) bleibt separat.
+See [Step 6](step-6.md) for Proxmox LXC installation and verification.

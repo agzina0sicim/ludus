@@ -1,47 +1,57 @@
-# Ludus-Builds für GitHub
+<a name="ludus-builds-für-github"></a>
 
-## Dateien und Voraussetzungen
+# Building Ludus releases for GitHub
 
-Ein Release enthält drei Archive und `SHA256SUMS`:
+<a name="dateien-und-voraussetzungen"></a>
 
-| Datei | Inhalt und Verwendung |
+## Artifacts and requirements
+
+A release includes three archives and a SHA256 checksum file.
+
+| File | Contents and use |
 | --- | --- |
-| `ludus-0.1.0-source.zip` | Quellcode einschließlich versteckter GitHub-/Tool-Konfiguration. Entpackten Inhalt in das GitHub-Repository übernehmen. |
-| `ludus-0.1.0-portable.tar.gz` | Kompiliertes Backend, React-Frontend und native SQLite-Abhängigkeiten; für Linux-Releases. |
-| `ludus-0.1.0-portable.zip` | Derselbe kompilierte Stand als ZIP. |
-| `SHA256SUMS` | SHA256-Prüfsummen aller drei Archive. |
+| `ludus-0.1.0-source.zip` | Source code, including hidden GitHub and tool configuration. Extract its contents into the GitHub repository. |
+| `ludus-0.1.0-portable.tar.gz` | Compiled backend, React frontend, and native SQLite dependencies for Linux releases. |
+| `ludus-0.1.0-portable.zip` | The same compiled application as a ZIP archive. |
+| `SHA256SUMS` | SHA256 checksums for all three archives. |
 
-Der portable Build benötigt die **ASP.NET-Core-Runtime 10**, einschließlich .NET Runtime, auf dem Zielsystem. Er enthält keinen eigenen .NET-Laufzeitinstaller. Linux-x64 und Linux-arm64 enthalten die benötigten SQLite-Bibliotheken. Der Build wird auf dem ausführenden Betriebssystem mit einer isolierten Datenbank gestartet und auf Healthcheck, Frontend und JavaScript-Auslieferung geprüft. Das ersetzt keine Prüfung jeder Zielarchitektur. Grundlagen: [Microsoft: .NET-Veröffentlichung](https://learn.microsoft.com/en-us/dotnet/core/deploying/).
+Install **ASP.NET Core Runtime 10**, including the .NET runtime, on the host that will run the portable build. The package includes the SQLite libraries for Linux x64 and Linux arm64. The build script starts the published app with an isolated database on the build host and verifies the health endpoint, the frontend, and JavaScript asset delivery. Test each target architecture separately. [Microsoft .NET deployment documentation](https://learn.microsoft.com/en-us/dotnet/core/deploying/)
 
-Lokale Konfiguration, Datenbanken, Data-Protection-Schlüssel, ROMs, Downloads und Build-Caches gehören nicht in die Archive. Für den Quellcode wird eine festgelegte Auswahl von Projektdateien kopiert; Geheimnisse dürfen auch nicht direkt in diesen Quellcode geschrieben werden. Build-/Test-Arbeitsverzeichnisse bleiben ausschließlich unter dem ignorierten `.local`-Verzeichnis.
+Keep local configuration, databases, Data Protection keys, ROMs, downloads, and build caches out of the archives. The source archive includes a defined set of project files. Keep secrets out of those files as well. The build and test working directories live under the ignored `.local` directory.
 
-## Lokal erstellen
+<a name="lokal-erstellen"></a>
 
-Voraussetzungen: PowerShell 7.2+, .NET SDK 10, Node 24, npm und `tar`. Im Repository-Stamm:
+## Build locally
+
+Install PowerShell 7.2 or later, the .NET 10 SDK, Node.js 24, npm, and `tar`. Run this command from the repository root.
 
 ```powershell
 pwsh -File scripts/build-release.ps1 -Version 0.1.0
 ```
 
-Der Standardlauf installiert die npm-Abhängigkeiten über `npm ci`, stellt NuGet-Pakete mit Lockdateien wieder her, führt Frontend-/Backend-Tests und Builds aus, veröffentlicht die Anwendung und startet einen isolierten Funktionstest. Erst danach werden die Archive nach `artifacts/releases/v0.1.0` verschoben. Ein bereits existierendes Release-Verzeichnis wird nicht überschrieben.
+The default build installs npm dependencies with `npm ci`, restores NuGet packages in locked mode, builds and tests the frontend and backend, publishes the app, and runs an isolated smoke test. After those checks pass, the script moves the archives to `artifacts/releases/v0.1.0`. Choose a new version if that output directory already exists.
 
-Bei bereits wiederhergestellten Abhängigkeiten kann lokal `-UseExistingDependencies` ergänzt werden. Tests und Builds werden damit weiterhin ausgeführt. Für GitHub-Builds wird immer der vollständige Standardlauf verwendet.
+If dependencies are already installed, pass `-UseExistingDependencies` for a local build. The script still runs the builds and tests. GitHub builds use the full default process.
 
-## Auf GitHub hochladen
+<a name="auf-github-hochladen"></a>
 
-1. Ein Repository für Ludus anlegen.
-2. Den **Inhalt** des Quellcode-ZIPs in das Repository übernehmen, einschließlich `.github`, `.config` und der anderen Punktdateien. Nicht lediglich die ZIP-Datei als Repository-Inhalt hochladen. Git beziehungsweise GitHub Desktop erhält die vollständige Ordnerstruktur zuverlässiger als eine manuelle Browser-Auswahl.
-3. Auf `main` oder `master` pushen. Unter **Actions → Build Ludus** läuft der Build automatisch. Pull Requests und Tags mit Präfix `v` lösen ihn ebenfalls aus.
-4. Nach erfolgreichem Lauf unter **Artifacts** das Paket `ludus-release-…` herunterladen. Alternativ **Run workflow** verwenden und die gewünschte Versionsnummer eintragen.
-5. Unter **Releases → Draft a new release** beispielsweise den Tag `v0.1.0` wählen/anlegen. Die beiden portablen Archive und `SHA256SUMS` als Assets anhängen; bei Bedarf zusätzlich das Quellcode-ZIP. Anschließend den Release veröffentlichen.
+## Publish on GitHub
 
-Der Workflow besitzt nur Leserechte für Repository-Inhalte. Er lädt Build-Artefakte hoch, veröffentlicht aber nicht selbstständig einen öffentlichen GitHub-Release. Die Checks laufen auf einem Ubuntu-Runner. Anleitung zu Builds und Artefakten: [GitHub Actions für .NET](https://docs.github.com/en/actions/tutorials/build-and-test-code/net).
+1. Create a GitHub repository for Ludus.
+2. Extract the **contents** of the source ZIP into the repository, including `.github`, `.config`, and the other dotfiles. Git or GitHub Desktop preserves the directory structure and hidden files.
+3. Push to `main` or `master`. The build starts under **Actions → Build Ludus**. Pull requests and tags beginning with `v` also trigger the workflow.
+4. After the build succeeds, download `ludus-release-…` under **Artifacts**. You can also use **Run workflow** and enter the desired version.
+5. Under **Releases → Draft a new release**, choose or create a tag such as `v0.1.0`. Attach both portable archives and `SHA256SUMS`. Attach the source ZIP if needed, then publish the release.
 
-## Installation in einem Debian-LXC
+The workflow has read access to repository contents and uploads build artifacts. Publish GitHub releases separately. The checks run on an Ubuntu runner. [GitHub Actions for .NET](https://docs.github.com/en/actions/tutorials/build-and-test-code/net)
 
-Für die automatische Einrichtung von Benutzer, Pfaden und systemd weiterhin **den Quellcode** und `install-lxc.sh` verwenden, wie in der Projekt-README beschrieben. Nach dem Hochladen kann der Repository-Inhalt direkt über Git bezogen werden. Der Installer baut den gewählten Quellstand selbst; er nimmt kein portables ZIP als Eingabe an.
+<a name="installation-in-einem-debian-lxc"></a>
 
-Ein portables Archiv eignet sich für einen bereits eingerichteten Dienst oder einen manuellen Start. In einem neuen, leeren Anwendungsverzeichnis entpacken, die ASP.NET-Core-Runtime 10 bereitstellen und als Benutzer mit Zugriff auf die angegebenen Datenpfade starten:
+## Install on Debian LXC
+
+Use the source checkout and `install-lxc.sh` to set up the service account, paths, and systemd automatically. You can clone the published repository with Git. The installer builds the selected source checkout.
+
+Use a portable archive for an existing service or to start Ludus manually. Extract it into an empty application directory, install ASP.NET Core Runtime 10, and run Ludus as a user with access to the configured data paths.
 
 ```bash
 export ASPNETCORE_ENVIRONMENT=Production
@@ -52,9 +62,9 @@ export Ludus__RomDirectory=/data/roms
 dotnet Ludus.Api.dll
 ```
 
-Die Datenpfade müssen vor dem Start passend bereitgestellt werden. Der Vorgang ersetzt nicht die systemd-Einrichtung. Beim Aktualisieren eines bestehenden Dienstes zuerst ein Backup erstellen und den Dienst stoppen; Datenbank und Keyring bleiben außerhalb des Anwendungsverzeichnisses. Ein älteres Release darf nicht ungeprüft gegen eine bereits migrierte Datenbank gestartet werden.
+Prepare the data directories before starting Ludus. Manage systemd separately for a manual installation. Before updating an existing service, make a backup and stop the service. Keep the database and keyring outside the application directory. Verify database compatibility before opening a migrated database with an older release.
 
-Vorhandene Konten behalten Benutzername und Password-Hash. Bei einer älteren API-Key-only-Datenbank oder zur lokalen Kontowiederherstellung wird das Konto bei gestopptem Dienst interaktiv gesetzt:
+Existing accounts keep their usernames and password hashes. For a legacy API-key-only database or local account recovery, stop the service and set the account interactively.
 
 ```bash
 systemctl stop ludus
@@ -62,6 +72,6 @@ systemctl stop ludus
 systemctl start ludus
 ```
 
-Bei einem portablen Archiv mit korrekt gesetzten `Ludus__*`-Umgebungsvariablen stattdessen `dotnet Ludus.Api.dll account set` ausführen. Der Browser bietet für eine API-Key-only-Altinstanz kein Setup an; vorhandene `X-Api-Key`-Integrationen bleiben aktiv.
+For a portable archive with the `Ludus__*` environment variables configured, run `dotnet Ludus.Api.dll account set` instead. Legacy API-key-only instances require local account setup. Existing `X-Api-Key` integrations remain active.
 
-Unter Linux können heruntergeladene Archive mit `sha256sum --check SHA256SUMS` geprüft werden, wenn alle drei Archive daneben liegen. Unter PowerShell liefert `Get-FileHash -Algorithm SHA256` die Vergleichswerte.
+On Linux, put all three downloaded archives next to `SHA256SUMS` and run `sha256sum --check SHA256SUMS`. In PowerShell, use `Get-FileHash -Algorithm SHA256` to obtain the values for comparison.

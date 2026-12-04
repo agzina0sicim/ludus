@@ -1,26 +1,41 @@
-# Ludus betreiben
+<a name="ludus-betreiben"></a>
 
-Der [Quickstart](../README.md#quickstart) richtet eine neue Instanz mit Docker Compose ein. Dieses Handbuch beschreibt die übrigen Betriebsvarianten, Integrationen, Updates und die Fehlerdiagnose.
+# Operating Ludus
 
-## Betriebsvarianten
+The [quickstart](../README.md#quickstart) sets up a new instance with Docker
+Compose. This guide covers other deployment options, integrations, updates, and
+troubleshooting.
 
-Für GitHub stehen ein wiederholbarer Release-Build und ein Actions-Workflow bereit: [Builds erstellen und veröffentlichen](releases.md). Der Build erzeugt portable Anwendungspakete mit fertigem Frontend, ein Quellcode-ZIP und SHA256-Prüfsummen.
+<a name="betriebsvarianten"></a>
 
-| Variante | Geeignet für | Installation |
+## Deployment options
+
+A repeatable release build and GitHub Actions workflow produce portable
+application packages with built frontend assets, a source ZIP, and SHA256
+checksums. [Build and publish releases](releases.md)
+
+| Option | Suitable for | Installation |
 | --- | --- | --- |
-| Docker Compose | Bestehender Container-Host oder Debian-VM unter Proxmox | Lokal aus diesem Checkout bauen |
-| Natives Debian-LXC | Eigener Ludus-Container ohne Docker | `install-lxc.sh` innerhalb des LXC ausführen |
-| Entwicklungsbetrieb | Arbeit am Quellcode | .NET-Backend und Vite separat starten |
+| Docker Compose | Existing container host or Debian VM on Proxmox | Build locally from this checkout |
+| Native Debian LXC | Dedicated Ludus container without Docker | Run `install-lxc.sh` inside the LXC |
+| Local development | Working on the source | Start the .NET backend and Vite separately |
 
-Die Beispiele verwenden Port `8080`, UID/GID `1000` und eigene Beispielpfade. Passe Adressen, IDs und Verzeichnisse an deine Installation an. Für einen neuen LXC sind 2 CPU-Kerne, 4 GiB RAM und 20 GiB Systemplatte ein sinnvoller Startwert für den lokalen Build; ROM- und Download-Speicher kommen hinzu.
+The examples use port `8080`, UID/GID `1000`, and example paths. Adjust the
+addresses, IDs, and directories for your installation. For a new LXC that
+builds locally, start with two CPU cores, 4 GiB of RAM, and a 20 GiB system disk.
+Allocate additional storage for ROMs and downloads.
 
 ## Docker Compose
 
-Voraussetzungen: Docker Engine, Docker Compose und ein vollständiger Checkout. Für den Hardlink-Override ist Compose **2.24.4 oder neuer** erforderlich, weil die Volume-Liste mit `!override` ersetzt wird. [Docker-Dokumentation](https://docs.docker.com/reference/compose-file/merge/#replace-value)
+Install Docker Engine and Docker Compose and obtain a complete checkout. The
+hardlink override needs Compose **2.24.4 or later** because it replaces the
+volume list with `!override`. [Docker Compose documentation](https://docs.docker.com/reference/compose-file/merge/#replace-value)
 
-### Empfohlen: gemeinsames Medienverzeichnis
+<a name="empfohlen-gemeinsames-medienverzeichnis"></a>
 
-Downloads und Bibliothek sollen denselben Mount und dasselbe Dateisystem verwenden:
+### Recommended shared media directory
+
+Keep downloads and the library on the same mount and filesystem.
 
 ```text
 data/
@@ -35,7 +50,7 @@ data/
         └── ps1/
 ```
 
-Im Repository-Stamm auf einem Linux-Docker-Host:
+Run these commands from the repository root on a Linux Docker host.
 
 ```bash
 cp .env.example .env
@@ -49,33 +64,38 @@ docker compose -f docker-compose.yml -f docker-compose.hardlinks.yml config
 docker compose -f docker-compose.yml -f docker-compose.hardlinks.yml up -d --build
 ```
 
-Diese Eigentümerbefehle sind für die gerade angelegten Verzeichnisse gedacht. Bestehende Sammlungen nicht pauschal umberechtigen. Stelle vorhandene Freigaben über passende Benutzer/Gruppen oder ACLs bereit.
+The ownership commands apply to the directories you just created. Use the
+appropriate users, groups, or ACLs for existing collections and shares.
 
-Die Standardwerte in `.env` sind:
-
-| Variable | Standard | Bedeutung |
+| Variable | Default in `.env` | Purpose |
 | --- | --- | --- |
-| `PUID`, `PGID` | `1000`, `1000` | Prozess-ID und primäre Gruppe |
-| `UMASK` | `002` | Neue Mediendateien können von der gemeinsamen Gruppe geschrieben werden |
-| `LUDUS_BIND_ADDRESS` | `127.0.0.1` | Host-Adresse für den veröffentlichten Port |
-| `LUDUS_PORT` | `8080` | Host-Port; intern bleibt der Container auf `8080` |
-| `LUDUS_CONFIG_PATH` | `./data/config` | Datenbank, Schlüssel, Logs und Sicherungen |
-| `LUDUS_DATA_PATH` | `./data/media` | Gemeinsamer Medien-Mount beim Hardlink-Override |
-| `LUDUS_DOWNLOADS_PATH` | `./data/downloads` | Nur für das einfache Compose-Layout |
-| `LUDUS_ROMS_PATH` | `./data/roms` | Nur für das einfache Compose-Layout |
+| `PUID`, `PGID` | `1000`, `1000` | Service user ID and primary group ID |
+| `UMASK` | `002` | Lets the shared group write new media files |
+| `LUDUS_BIND_ADDRESS` | `127.0.0.1` | Host address for the published port |
+| `LUDUS_PORT` | `8080` | Published host port. The container listens on `8080`. |
+| `LUDUS_CONFIG_PATH` | `./data/config` | Database, keys, logs, and backups |
+| `LUDUS_DATA_PATH` | `./data/media` | Shared media mount with the hardlink override |
+| `LUDUS_DOWNLOADS_PATH` | `./data/downloads` | Downloads mount in the basic Compose layout |
+| `LUDUS_ROMS_PATH` | `./data/roms` | ROM mount in the basic Compose layout |
 
-Für direkten LAN-Zugriff `LUDUS_BIND_ADDRESS=0.0.0.0` setzen und den Zugriff auf den vorgesehenen Netzbereich begrenzen. Bei einem lokalen Reverse Proxy kann `127.0.0.1` bleiben. Der Healthcheck ist ohne Anmeldung erreichbar:
+For direct LAN access, set `LUDUS_BIND_ADDRESS=0.0.0.0` and restrict access to
+the intended network. With a local reverse proxy, keep `127.0.0.1`. The health
+check requires no sign-in.
 
 ```bash
 curl --fail http://127.0.0.1:8080/api/v1/system/status
 docker compose -f docker-compose.yml -f docker-compose.hardlinks.yml ps
 ```
 
-Erwartete Antwort: `{"status":"ok"}`. Der minimale Check bestätigt einen gestarteten API-Dienst; konfigurierte Clients, Indexer und Root Folders werden unter **System → Status & Zustand** geprüft.
+The expected response is `{"status":"ok"}`. This check confirms that the API
+is running. Check configured clients, indexers, and root folders under
+**System → Status & health**.
 
-### Einfaches Layout mit drei Mounts
+<a name="einfaches-layout-mit-drei-mounts"></a>
 
-Wenn Hardlinks nicht benötigt werden, genügt `docker-compose.yml`:
+### Basic layout with three mounts
+
+If you do not need hardlinks, use `docker-compose.yml` on its own.
 
 ```bash
 mkdir -p data/config data/downloads data/roms
@@ -84,17 +104,31 @@ sudo chmod 2775 data/downloads data/roms
 docker compose up -d --build
 ```
 
-Dabei sind `/downloads` und `/roms` separate Bind Mounts. Selbst bei derselben Host-Platte können Hardlinks an dieser Mount-Grenze scheitern; Ludus kopiert dann. Der Entrypoint ändert rekursiv ausschließlich `/config`, ohne Symlinks zu verfolgen oder untergeordnete Mounts zu überschreiten. `/config/keys` erhält Modus `0700`. Downloads und ROMs werden nicht rekursiv mit `chown` bearbeitet.
+In this layout, `/downloads` and `/roms` are separate bind mounts. The boundary
+can prevent hardlinks even on the same host disk, so Ludus falls back to copying.
+The entrypoint changes ownership recursively only under `/config`, skipping
+symlinks and nested mounts, and sets `/config/keys` to mode `0700`.
 
-## Proxmox: natives Debian-LXC
+<a name="proxmox-natives-debian-lxc"></a>
 
-### 1. Container und Medien bereitstellen
+## Native Debian LXC on Proxmox
 
-Im Proxmox-Assistenten einen **unprivilegierten Debian-13-Container** anlegen; Debian 12 wird ebenfalls unterstützt. Eine feste IP oder DHCP-Reservierung erleichtert die Client-Konfiguration. Das Skript installiert weder Docker noch verändert es die Proxmox-Host-Konfiguration. Für native Ludus-Prozesse ist Docker-Nesting nicht erforderlich.
+<a name="1-container-und-medien-bereitstellen"></a>
 
-Lade das Debian-Template über die Proxmox-Oberfläche. Prüfe vor einem Bind Mount freie Mount-Slots und die UID/GID-Abbildung. Bind Mounts werden nicht wie verwaltete Container-Volumes automatisch in `vzdump` gesichert. [Proxmox-Container-Dokumentation](https://github.com/proxmox/pve-docs/blob/master/pct.adoc)
+### 1. Set up the container and media storage
 
-Beispiel für einen neu angelegten Container mit ID `120`: Auf dem **Proxmox-Host**, bei freiem `mp0`:
+Use the Proxmox wizard to create an **unprivileged Debian 13 container**. Debian 12
+is also supported. A fixed IP or DHCP reservation simplifies client setup.
+The installer runs Ludus natively, with no Docker dependency, nesting
+requirement, or changes to the Proxmox host configuration.
+
+Download the Debian template in the Proxmox interface. Before adding a bind
+mount, check available mount slots and UID/GID mappings. Bind-mounted storage
+needs a separate backup from the managed volumes covered by `vzdump`.
+[Proxmox container documentation](https://github.com/proxmox/pve-docs/blob/master/pct.adoc)
+
+For a new container with ID `120` and an unused `mp0` slot, run these checks on
+the **Proxmox host**.
 
 ```bash
 pct config 120
@@ -102,7 +136,9 @@ pct exec 120 -- cat /proc/self/uid_map
 pct exec 120 -- cat /proc/self/gid_map
 ```
 
-Bei der üblichen Abbildung `0 → 100000` entspricht die Container-ID `1000` der Host-ID `101000`. Andere Abbildungen benötigen andere Eigentümer. Erst nach dieser Prüfung neue Host-Verzeichnisse anlegen:
+With the common `0 → 100000` mapping, container ID `1000` maps to host ID
+`101000`. Use the owners appropriate for your mapping. Once confirmed, create
+the new host directories.
 
 ```bash
 mkdir -p /srv/ludus-media
@@ -110,11 +146,18 @@ install -d -o 101000 -g 101000 -m 2775 /srv/ludus-media/downloads /srv/ludus-med
 pct set 120 -mp0 /srv/ludus-media,mp=/data
 ```
 
-Beide Medienverzeichnisse liegen im selben Mount. Separate ZFS-Datasets, unterschiedliche Datenträger oder getrennte Mounts bleiben separate Hardlink-Grenzen. `/config` sollte auf lokalem persistentem Speicher mit zuverlässigen SQLite-Locks liegen; kein gemeinsam von mehreren Ludus-Instanzen geöffnetes Datenbankverzeichnis verwenden.
+The media directories share one mount. Separate ZFS datasets, drives, or mounts
+create separate hardlink boundaries. Place `/config` on local persistent storage
+with reliable SQLite locking and give each Ludus instance its own database
+directory.
 
-### 2. Checkout übertragen und installieren
+<a name="2-checkout-übertragen-und-installieren"></a>
 
-Einen vertrauenswürdigen, vollständigen Ludus-Checkout beispielsweise nach `/root/Ludus` **im Container** übertragen. Für einen Transport ohne Build-Caches und lokale Betriebsdaten kann auf einem Linux-Rechner im Checkout ein Quellarchiv erstellt werden:
+### 2. Transfer the checkout and install
+
+Transfer a trusted, complete Ludus checkout to a path such as `/root/Ludus`
+**inside the container**. To transfer source without build caches or local runtime
+data, create an archive on a Linux machine from the repository root.
 
 ```bash
 tar --exclude=node_modules --exclude=bin --exclude=obj --exclude=dist --exclude=wwwroot --exclude='.env*' \
@@ -122,7 +165,8 @@ tar --exclude=node_modules --exclude=bin --exclude=obj --exclude=dist --exclude=
   install-lxc.sh global.json Directory.Build.props Directory.Packages.props NuGet.Config src frontend
 ```
 
-Dieses Archiv in den Container kopieren und dort entpacken. Beispiel im Container, nachdem es unter `/root/ludus-source.tar.gz` liegt:
+Copy the archive to `/root/ludus-source.tar.gz` in the container, then extract
+it and run the installer there.
 
 ```bash
 mkdir -p /root/Ludus
@@ -131,26 +175,44 @@ cd /root/Ludus
 bash install-lxc.sh --media-dir /data --uid 1000 --gid 1000 --bind 0.0.0.0
 ```
 
-Das Skript muss als root **im Ziel-LXC**, nicht auf dem Proxmox-Host, laufen. Es prüft Debian 12/13, amd64/arm64 und systemd. Der Microsoft-Paketfeed stellt .NET SDK und ASP.NET Runtime 10 bereit; Node 24 wird von `nodejs.org` per HTTPS geladen und gegen die veröffentlichte SHA256-Liste geprüft. Die Auswahl eines konkreten Node-Releases ist über `--node-version 24.22.3` möglich. [Microsoft: .NET auf Debian](https://learn.microsoft.com/en-us/dotnet/core/install/linux-debian), [offizielles Node-24-Verzeichnis](https://nodejs.org/dist/latest-v24.x/)
+Run the script as root **inside the target LXC**. It checks for Debian 12 or 13,
+amd64 or arm64, and systemd. The Microsoft package feed supplies the .NET 10 SDK
+and ASP.NET 10 runtime. The script downloads Node.js 24 over HTTPS from
+`nodejs.org` and checks it against the published SHA256 list. To pin a Node.js
+release, use a flag such as `--node-version 24.22.3`.
+[Install .NET on Debian](https://learn.microsoft.com/en-us/dotnet/core/install/linux-debian) · [Node.js 24 downloads](https://nodejs.org/dist/latest-v24.x/)
 
-Der Build läuft als separater Benutzer `ludus-build` mit eigenen temporären Caches. Der Dienst läuft als `ludus`. Falls UID `1000` bereits zu einem anderen Benutzer gehört, eine freie `--uid` wählen und die Medienrechte dazu passend vorbereiten. Ein bestehender GID kann für die gemeinsame Mediengruppe verwendet werden; vorhandene Konten werden nicht umnummeriert.
+The build runs as `ludus-build` with separate temporary caches. The service runs
+as `ludus`. If another account already owns UID `1000`, pick an available `--uid`
+and set the media permissions accordingly. You can use an existing GID for the
+shared media group. The installer preserves existing account IDs.
 
-Der Build-Benutzer erhält pro Installation ein beschreibbares Home-Verzeichnis sowie eigene XDG- und temporäre Verzeichnisse. Vor dem Frontend-Build prüft der Installer mit `dotnet --version` die SDK-Initialisierung unter diesem Benutzer. Ein Fehler bei `NuGet-Migrations` betrifft die .NET-/NuGet-Initialisierung, nicht die Ludus-Datenbankmigrationen. Die .NET-10-Runtime verwendet unter Linux für benannte Mutexe weiterhin `/tmp`; ein eigenes `TMPDIR` allein behebt dortige Rechte- oder Containerprobleme nicht. [Runtime-Quellcode](https://github.com/dotnet/runtime/blob/v10.0.15/src/coreclr/pal/src/init/pal.cpp#L1116)
+Each installation gives the build user a writable home directory and separate
+XDG and temporary directories. The installer runs `dotnet --version` as that
+user before building the frontend to check SDK initialization. A
+`NuGet-Migrations` error occurs during .NET and NuGet initialization. The .NET 10
+runtime on Linux still uses `/tmp` for named mutexes, so an alternate `TMPDIR`
+alone cannot fix permissions or isolation there. [Runtime source](https://github.com/dotnet/runtime/blob/v10.0.15/src/coreclr/pal/src/init/pal.cpp#L1116)
 
-Ohne `--media-dir` sind `/downloads` und `/roms` die Standardpfade. `--config-dir`, `--downloads-dir`, `--roms-dir`, `--port` und `--bind` sind ebenfalls verfügbar; `bash install-lxc.sh --help` zeigt alle Optionen. Installationspfade müssen kanonisch sein und dürfen weder Leerzeichen noch Symlink-Komponenten enthalten.
+Without `--media-dir`, the default paths are `/downloads` and `/roms`. You can also
+set `--config-dir`, `--downloads-dir`, `--roms-dir`, `--port`, and `--bind`. Run
+`bash install-lxc.sh --help` for all options. Use canonical installation paths
+without spaces or symlink components.
 
-### 3. Dienst und Verzeichnisse
+<a name="3-dienst-und-verzeichnisse"></a>
 
-| Pfad | Verwendung |
+### 3. Check the service and directories
+
+| Path | Purpose |
 | --- | --- |
-| `/opt/ludus/releases/<Zeitstempel>-<PID>` | Fertig gebautes Release, root gehört der Code |
-| `/opt/ludus/current` | Atomar gewechselter Symlink auf das aktive Release |
-| `/opt/ludus/tools` | Verifizierte Node-Buildwerkzeuge |
-| `/etc/ludus/ludus.env` | Vom Installer erzeugte Laufzeitumgebung |
-| `/etc/ludus/install-state` | Persistierte Installer-Optionen, Modus `0600` |
-| `/etc/systemd/system/ludus.service` | Erzeugte systemd-Unit |
-| `/opt/ludus/rollback` | Offline-Konfigurationsarchive vor Updates |
-| `/config` | Standard für persistente Anwendungsdaten |
+| `/opt/ludus/releases/<timestamp>-<PID>` | Built release, with code owned by root |
+| `/opt/ludus/current` | Symlink switched atomically to the active release |
+| `/opt/ludus/tools` | Verified Node.js build tools |
+| `/etc/ludus/ludus.env` | Installer-generated runtime environment |
+| `/etc/ludus/install-state` | Saved installer options, mode `0600` |
+| `/etc/systemd/system/ludus.service` | Generated systemd unit |
+| `/opt/ludus/rollback` | Offline configuration archives from before updates |
+| `/config` | Default persistent application data |
 
 ```bash
 systemctl status ludus --no-pager
@@ -158,9 +220,16 @@ journalctl -u ludus -n 100 --no-pager
 curl --fail http://127.0.0.1:8080/api/v1/system/status
 ```
 
-Die Unit startet bei Fehlern und nach einem kontrollierten Restore-Exit neu. Sie verwendet `NoNewPrivileges`, leere Capabilities, private temporäre Dateien und ein weitgehend schreibgeschütztes Dateisystem. Schreibzugriff erhalten Konfiguration und Medien. Mit `--media-dir /data` wird `/data` gemeinsam freigegeben, damit die systemd-Mount-Namespace keine separate Schreibfreigabe pro Medienunterordner benötigt. [systemd-Ausführungsoptionen](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)
+The unit restarts Ludus after failures and after a graceful restore exit.
+It uses `NoNewPrivileges`, an empty capability set, private temporary
+directories, and a mostly read-only filesystem. The service can write to
+configuration and media paths. With `--media-dir /data`, systemd allows writes to
+`/data` as one mount so the media directories can share it.
+[systemd execution options](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)
 
-Zusätzliche Root Folders außerhalb der freigegebenen Medienpfade benötigen neben Dateirechten einen Drop-in. Beispiel für eine weitere Sammlung unter `/mnt/arcade`:
+Root folders outside the writable media paths need a systemd drop-in as well as
+filesystem permissions. For example, to add a collection under `/mnt/arcade`,
+edit the service configuration and add `ReadWritePaths`.
 
 ```bash
 systemctl edit ludus
@@ -176,74 +245,146 @@ systemctl daemon-reload
 systemctl restart ludus
 ```
 
-Auch ein abweichender Papierkorb-Pfad benötigt Schreibfreigabe. Für Hardlinks Downloads und Zielbibliothek möglichst unter derselben freigegebenen Medienwurzel halten. Eigene Anpassungen gehören in Drop-ins; die erzeugte Unit und `ludus.env` werden bei Updates neu geschrieben.
+A custom recycling bin path also needs write access. For hardlinks, keep
+downloads and target libraries under the same writable media root. Put your
+changes in drop-ins because updates regenerate the unit and `ludus.env`.
 
-## Erste Einrichtung
+<a name="erste-einrichtung"></a>
 
-1. Oberfläche auf Port 8080 öffnen und das Administratorkonto mit Benutzername und einem mindestens zwölf Zeichen langen Passwort anlegen und bestätigen. Die Ersteinrichtung verwendet immer **Forms** mit der Ludus-Anmeldeseite. **Basic** kann anschließend unter **Allgemein & Sicherheit** aktiviert werden, verwendet den nativen Browserdialog und darf nur über HTTPS eingesetzt werden.
-2. Unter **Medienverwaltung** bestehende Root Folders hinterlegen. Der Seed legt zunächst einen Root `ROMs` für das konfigurierte ROM-Verzeichnis an. Entweder diesen gemeinsamen Root oder nicht überlappende plattformspezifische Roots verwenden. Einen ungenutzten gemeinsamen Seed-Root vor dem Einrichten seiner Unterordner als separate Roots entfernen.
-3. Unter **Metadata** die bevorzugte Metadatensprache und die Provider einrichten. IGDB benötigt Twitch Client-ID und Client-Secret. ScreenScraper benötigt Entwickler-ID und Entwickler-Passwort, gegebenenfalls auch Benutzername und Passwort. Aktivieren, speichern und testen. Plattform-System-IDs, primären Provider und Fallback in der Plattformverwaltung prüfen.
-4. Unter **Custom Formats** gemeinsame Erkennungsregeln pflegen. Unter **Profile** für jede Plattform mindestens ein Profil mit eigenen Scores anlegen. Das Standardprofil bevorzugt Europe (`+100`) vor USA (`+80`), bewertet CHD mit `+50` und Beta/Demo/Proto stark negativ. Nach Erreichen des Cutoffs werden keine weiteren Basis-ROM-Upgrades gesucht.
-5. Indexer und Download-Client einrichten. Mindestalter, Maximalgröße, RSS-Intervall, Completed Download Handling und die beiden getrennten Ersatzsuche-Schalter prüfen; anschließend **System → Status & Zustand** öffnen.
-6. Unter **UI** Datums- und Zeitformat festlegen. Die bevorzugte Metadatensprache steht unter **Metadata**.
-7. Vorhandene ROMs unter **Library → Scan → Preview scan** prüfen und mit **Apply changes** aufnehmen. Für mehrdeutige Endungen wie `.iso` lässt sich **Assign ambiguous files to** getrennt von **Platform scope** einstellen. Für neue Spiele Plattform, Root Folder, passendes Profil und Monitoring festlegen.
+## Initial setup
 
-Root Folders müssen bereits existieren und für Ludus zugänglich sein. Das Umhängen eines Spiels mit vorhandenen Dateizuordnungen ist kein automatischer Verschiebeauftrag. Ein Scan kann eindeutig verschobene vollständige Dateisätze wiederfinden; der bisherige Root muss erreichbar sein.
+1. Open the web interface on port 8080. Create an administrator username and
+   confirm a password at least twelve characters long. Setup uses **Forms**
+   authentication with the Ludus sign-in page. Enable **Basic** under
+   **General & security** if you need the native browser prompt, and use it
+   only over HTTPS.
+2. In **Media management**, register your existing root folders. The initial
+   `ROMs` root points to the configured library directory. Use that shared
+   root or non-overlapping platform roots. Remove an unused shared root before
+   registering its subdirectories separately.
+3. In **Metadata**, set your preferred language and configure the providers.
+   IGDB requires a Twitch client ID and secret. ScreenScraper requires a
+   developer ID and password, with optional user credentials. Enable, save,
+   and test each connection. Check system IDs, primary provider, and fallback
+   for each platform.
+4. In **Custom formats**, define reusable recognition rules. In **Profiles**,
+   create at least one profile per platform and assign scores. The default
+   profile prefers Europe (`+100`) over USA (`+80`), gives CHD `+50`, and heavily
+   penalizes Beta, Demo, and Proto. After meeting the cutoff, Ludus stops
+   searching for base ROM upgrades.
+5. Configure indexers and download clients. Check minimum age, maximum size, RSS
+   interval, completed download handling, and both replacement search settings.
+   Then open **System → Status & health**.
+6. In **UI**, set date and time formats. Set the preferred metadata language
+   under **Metadata**.
+7. For an existing library, open **Library → Scan → Preview scan**, then
+   **Apply changes**. For extensions such as `.iso`, set
+   **Assign ambiguous files to** independently from **Platform scope**. When
+   adding games, choose a platform, root folder, matching profile, and
+   monitoring setting.
 
-## Prowlarr und Jackett
+Root folders must already exist and be accessible to Ludus. Changing a game's
+root assignment leaves the files in place. The scan can reconcile uniquely
+matched complete file sets that moved if it can still access the previous root.
 
-Unter **Einstellungen → Indexer → Prowlarr → Konfigurieren** die aus Ludus erreichbare Prowlarr-URL und den Prowlarr-API-Key hinterlegen. Ludus liest die Indexer und ihre Sync-Profile über Prowlarrs API. Der automatische Abgleich läuft nach dem Speichern und dann alle 15 Minuten. **Jetzt abgleichen** startet einen zusätzlichen Lauf. [Prowlarr-API](https://prowlarr.com/docs/api/)
+<a name="prowlarr-und-jackett"></a>
 
-Ludus übernimmt aktivierte Indexer mit Kategorien, die zu den in Ludus hinterlegten Plattformen passen. RSS, automatische Suche, interaktive Suche und Mindestanzahl der Seeder kommen aus dem Prowlarr-Sync-Profil. Verschwindet ein Indexer aus Prowlarr oder passt seine Kategorie nicht mehr, deaktiviert Ludus den verwalteten Eintrag. Manuell verwaltete Indexer bleiben eigenständig. Ist derselbe Endpunkt bereits manuell eingetragen, überspringt Ludus ihn beim Abgleich.
+## Prowlarr and Jackett
 
-Für eine manuelle Einrichtung können die einzelnen Torznab-/Newznab-Endpunkte weiterhin direkt eingetragen werden.
+Open **Settings → Indexers → Prowlarr → Configure** and set a Prowlarr URL
+reachable from Ludus and a Prowlarr API key. Ludus reads indexers and their sync
+profiles through the API. Sync runs after saving and every 15 minutes. Use
+**Sync now** to request another run. [Prowlarr API](https://prowlarr.com/docs/api/)
 
-1. Indexer in Prowlarr konfigurieren und dort testen.
-2. Den angezeigten Torznab-/Newznab-Endpunkt des jeweiligen Indexers kopieren. Ein Beispiel für Indexer-ID `1` ist `http://prowlarr:9696/1/api`; der tatsächliche Host muss aus Ludus erreichbar sein.
-3. In Ludus **Einstellungen → Indexer → Hinzufügen** öffnen. Die URL ohne Query-String eintragen und den Prowlarr-API-Key in das separate Secret-Feld setzen.
-4. Für Torrents `Torznab` und `Torrent`, für Usenet `Newznab` und `Usenet` wählen. RSS, automatische und interaktive Suche nach Bedarf aktivieren.
-5. Spielekategorien anhand der Capabilities wählen. Die Plattformen starten mit Standardkategorien im Bereich `1000`/`1010–1080`; nicht jeder Indexer bietet jede Kategorie an. Speichern und in Ludus testen.
+Ludus imports enabled indexers with categories matching the configured
+platforms. The Prowlarr sync profile supplies RSS, automatic and interactive
+search settings, and minimum seeders. Ludus disables a managed entry if it is
+removed from Prowlarr or stops matching a category. If you have configured the
+same endpoint manually, sync skips it and keeps its settings.
 
-Prowlarr stellt standardisierte Indexer-Endpunkte bereit und ordnet anbieterspezifische Kategorien den Standardkategorien zu. [Prowlarr-Indexer](https://github.com/Servarr/Wiki/blob/master/prowlarr/indexers.md), [Prowlarr-Einstellungen](https://github.com/Servarr/Wiki/blob/master/prowlarr/settings.md)
+For a manual setup, enter the individual Torznab or Newznab endpoints.
 
-Für Jackett ebenfalls einen einzelnen Indexer-Endpunkt verwenden, beispielsweise `http://jackett:9117/api/v2.0/indexers/myindexer/results/torznab/api`, und den Key separat hinterlegen. `myindexer` steht hier für die tatsächliche Kennung aus Jackett. Ludus ergänzt `/api`, wenn die konfigurierte URL nicht bereits damit endet.
+1. Configure and test the indexer in Prowlarr.
+2. Copy the indexer’s Torznab or Newznab endpoint. For indexer ID `1`, an example
+   is `http://prowlarr:9696/1/api`. Use a host Ludus can reach.
+3. Add an indexer under **Settings → Indexers** in Ludus. Enter the URL without
+   a query string and set the Prowlarr API key in the separate secret field.
+4. Select `Torznab` and `Torrent` for torrents, or `Newznab` and `Usenet` for Usenet.
+   Enable RSS, automatic search, or interactive search as needed.
+5. Pick game categories based on the indexer’s capabilities. Platforms start
+   with standard categories in the `1000` and `1010–1080` ranges. Available
+   categories vary by indexer. Save and test the indexer in Ludus.
 
-Indexer-Such- und Download-URLs müssen auch für den jeweiligen Download-Client erreichbar sein. Ein Docker-Dienstname funktioniert nur in passenden gemeinsamen Netzwerken; `localhost` bezeichnet im Container immer diesen Container.
+Prowlarr serves standardized endpoints and maps provider categories to
+standard categories. [Prowlarr indexers](https://github.com/Servarr/Wiki/blob/master/prowlarr/indexers.md) · [Prowlarr settings](https://github.com/Servarr/Wiki/blob/master/prowlarr/settings.md)
 
-## Download-Clients
+For Jackett, use one indexer endpoint at a time, for example
+`http://jackett:9117/api/v2.0/indexers/myindexer/results/torznab/api`, and set
+the key separately. Substitute Jackett’s actual identifier for `myindexer`.
+Ludus appends `/api` if needed.
 
-Alle Client-Einträge werden unter **Einstellungen → Download-Clients** angelegt, gespeichert und anschließend getestet. Ludus verarbeitet nur selbst registrierte Aufträge, die zur Kategorie beziehungsweise zum Label `ludus` gehören. Es gibt kein Watch-Folder-Polling.
+The relevant download client must also be able to reach search and download URLs.
+Use Docker service names on shared networks. Inside a container, `localhost`
+refers to that container.
 
-| Client | Beispiel für Basis-URL | Zugang und Isolation |
+## Download clients
+
+Add, save, and test clients under **Settings → Download clients**. Ludus tracks
+jobs it registered with the `ludus` category or label. It does not poll watch
+folders.
+
+| Client | Example base URL | Credentials and isolation |
 | --- | --- | --- |
-| qBittorrent | `http://qbittorrent:8080` | Web-UI-Benutzer/Passwort; Kategorie `ludus` vorher anlegen und Speicherpfad einstellen |
-| Transmission | `http://transmission:9091` | RPC-Benutzer/Passwort; Transmission 4 mit RPC ≥ 17; Label `ludus` wird beim Hinzufügen gesetzt |
-| SABnzbd | `http://sabnzbd:8080` | API-Key; Kategorie `ludus` vorher anlegen und fertigen Download-Pfad festlegen |
+| qBittorrent | `http://qbittorrent:8080` | Web UI username and password. Create the `ludus` category and set its save path first. |
+| Transmission | `http://transmission:9091` | RPC username and password. Transmission 4 with RPC version 17 or later. Ludus applies the `ludus` label when adding jobs. |
+| SABnzbd | `http://sabnzbd:8080` | API key. Create the `ludus` category and set the completed download path first. |
 
-Für Transmission weder fremde Labels noch globale Queue-Einträge ändern; Ludus übernimmt die Label-Isolation. Die Basis-URL kann auch auf `/transmission/rpc` enden. Downloads mit mehreren Dateien brauchen einen gemeinsamen Inhaltsordner; der gesamte Download-Root ist kein zulässiger Importauftrag.
+With Transmission, leave unrelated labels and global queue entries alone.
+Ludus isolates its jobs by label. The base URL can end with `/transmission/rpc`.
+Multi-file downloads need a shared content subdirectory. Ludus rejects a job
+whose path resolves to the entire download root.
 
-Beispielpfade im Download-Client: `/data/downloads/torrents` für Torrents und `/data/downloads/usenet` für SABnzbd. Der Client und Ludus müssen denselben Inhalt sehen. Für qBittorrent/Transmission kann nach Import das Tag/Label `ludus-imported` gesetzt werden. SABnzbd hat keinen entsprechenden frei veränderbaren History-Tag.
+For example, use `/data/downloads/torrents` for torrents and
+`/data/downloads/usenet` for SABnzbd. The client and Ludus need access to the
+same data. qBittorrent and Transmission can receive the `ludus-imported` tag
+or label after import. SABnzbd has no equivalent editable history tag.
 
-Torrents bleiben für das Seeden erhalten. Bei aktivierter Bereinigung wartet Ludus auf die vom Adapter erkannten Seed-Ziele; erfolgreich bereinigte Aufträge löschen die Quelldateien nicht. Temporäre Tracker-/Netzwerkfehler erhalten sieben Tage Cooldown, defekte Archive permanente Sperren. Fehler durch lokale Rechte oder fehlende Mounts sollen behoben werden; sie machen ein Release nicht automatisch dauerhaft unbrauchbar.
+Ludus retains torrents for seeding. If cleanup is enabled, it waits until the
+adapter sees that seed goals have been met, then removes the job while keeping
+its source files. Temporary tracker or network failures get a seven-day
+cooldown, and invalid archives get a permanent block. Repair local permission
+or mount issues to retry. Local errors need not permanently block the release.
 
-**Completed Download Handling** kann deaktiviert werden, ohne Queue und manuellen Import abzuschalten. Die Herkunft eines Grabs wird gespeichert: automatische und interaktiv gestartete Downloads verwenden getrennte Schalter für eine Ersatzsuche. Eine Ersatzsuche übernimmt Plattform und Qualitätsprofil, respektiert Blocklist/Cooldown und wählt nicht erneut dasselbe Release.
+Disabling **Completed download handling** leaves the queue and manual import
+available. Ludus records how a release was grabbed. Separate replacement search
+settings apply to automatic and interactive downloads. Replacement search uses
+the original platform and quality profile, respects blocklist entries and
+cooldowns, and excludes the failed release.
 
-## Remote Path Mappings und Hardlinks
+<a name="remote-path-mappings-und-hardlinks"></a>
 
-Ein Mapping übersetzt einen vom Client gemeldeten Pfad; es bindet keinen Datenträger ein. Beispiel:
+## Remote path mappings and hardlinks
 
-| Feld | Wert |
+A mapping translates the path reported by a client. Mount the actual storage
+separately. Here is an example mapping.
+
+| Field | Value |
 | --- | --- |
-| Client-Basis-URL | `http://192.168.1.40:8080` |
-| Mapping-Host | `192.168.1.40` (ohne Port) |
-| Remote-Pfad | `/downloads` |
-| Lokaler Pfad | `/data/downloads` |
+| Client base URL | `http://192.168.1.40:8080` |
+| Mapping host | `192.168.1.40` without the port |
+| Remote path | `/downloads` |
+| Local path | `/data/downloads` |
 
-Damit wird `/downloads/torrents/Game/Game.nes` zu `/data/downloads/torrents/Game/Game.nes`. Der lokale Pfad muss tatsächlich vorhanden sein und auf dieselben Daten zeigen. Ein bereits überall identischer `/data`-Pfad benötigt kein Mapping. Bei mehreren passenden Präfixen wird das längste verwendet.
+This maps `/downloads/torrents/Game/Game.nes` to
+`/data/downloads/torrents/Game/Game.nes`. The local path must exist and point
+to the same data. If every service sees the same `/data` path, no mapping is
+needed. The longest matching prefix wins.
 
-Hardlinks benötigen dasselbe Dateisystem, einen kompatiblen Mount-Aufbau und passende Rechte. Ein gemeinsamer Mount für Downloads und Bibliothek sowie konsistente Gruppenrechte entspricht dem Servarr-Speichermodell. [Servarr Docker Guide](https://wiki.servarr.com/docker-guide)
+Hardlinks require the same filesystem, compatible mounts, and appropriate
+permissions. A shared mount and consistent group permissions follow the
+Servarr storage model. [Servarr Docker Guide](https://wiki.servarr.com/docker-guide)
 
-Ein praktischer Test im nativen LXC als Dienstbenutzer, ohne bestehende Dateien anzufassen:
+To test a native LXC as the service user, create temporary probe files as follows.
 
 ```bash
 runuser -u ludus -- bash -c '
@@ -257,71 +398,150 @@ runuser -u ludus -- bash -c '
 '
 ```
 
-Bei Erfolg stimmen Geräte- und Inode-Nummer überein und der Link-Zähler ist `2`. Dieser Test prüft die Dateirechte und Host-Mounts; für die zusätzliche systemd-Namespace nach einem tatsächlichen Ludus-Import ebenfalls Quell- und Zieldatei mit `stat` vergleichen. Ein `EXDEV` bedeutet Mount-/Dateisystemgrenze; `EPERM`/`EACCES` weist auf fehlende Rechte oder fehlende Hardlink-Unterstützung hin. Ludus verwendet dann den sicheren Kopier-Fallback, was zusätzlichen Speicher beansprucht.
+On success, the device and inode match and the link count is `2`. This
+checks filesystem permissions and host mounts. To also check the systemd
+mount namespace, compare an actual import's source and target files with `stat`.
+`EXDEV` indicates a mount or filesystem boundary. `EPERM` or `EACCES` can indicate
+permissions or missing hardlink support. Ludus falls back to a safe copy,
+which requires additional storage.
 
-Hardlinks sind dieselbe Datei unter zwei Namen. ROM-Inhalte nach dem Import nicht an Ort und Stelle patchen, solange die Download-Kopie unverändert seeden soll.
+Hardlinks are two names for the same file. Keep an imported ROM unchanged while
+its source needs to seed, or patch a separate copy.
 
-Unter **Medienverwaltung** steuern „Leere Spielordner erstellen/löschen“ ausschließlich von Ludus erfasste Spielordner innerhalb eines Root Folders. Root Folders, nicht leere Ordner, fremde Verzeichnisse und Ziele außerhalb der Bibliothek werden nie entfernt. Die Freiplatzprüfung läuft auf dem tatsächlichen Zielvolume und berücksichtigt Dateigröße plus konfigurierten Restfreiraum; ein erfolgreicher Hardlink benötigt keinen zusätzlichen Inhaltsplatz. Unix-Datei-/Ordnerrechte und eine optionale Gruppe wirken nur unter Linux. Bei Hardlinks ändert Ludus Modus und Gruppe nicht, weil Quelle und Ziel denselben Inode verwenden; ansonsten gelten konfigurierte Rechte zusammen mit der Prozess-UMASK.
+**Create empty game folders** and **Delete empty game folders** under
+**Media management** apply only to Ludus-managed game directories inside a root
+folder. Root folders, nonempty folders, unrelated directories, and paths outside
+the library are excluded from deletion. Free-space checks use the actual target
+volume and include the file size plus the configured reserve. A successful
+hardlink needs no additional space for file contents. Unix file and directory
+permissions and optional group ownership apply on Linux. For hardlinks, Ludus
+preserves the source mode and group because the source and target share an
+inode. For other imports, configured permissions apply with the process UMASK.
 
-## Metadatensprachen
+<a name="metadatensprachen"></a>
 
-Die Spieldetailseite zeigt verfügbare Fassungen und die tatsächlich verwendete Sprache getrennt für Titel und Beschreibung. Fehlende Felder fallen nachvollziehbar auf eine vorhandene Fassung zurück; ein lokalisierter Titel kann daher mit einer anderssprachigen Beschreibung kombiniert werden. Refresh und Cache behalten die übrigen Sprachfassungen.
+## Metadata languages
 
-IGDB liefert über `game_localizations` lokalisierte Namen nach Region, aber keine entsprechend lokalisierten Beschreibungen. ScreenScraper liefert regiongebundene Namen sowie sprachgebundene `synopsis_*`- und Genre-Felder; die tatsächlich vorhandenen Fassungen unterscheiden sich je Spiel. Siehe [IGDB API](https://api-docs.igdb.com/index.html) und [ScreenScraper Web API v2](https://www.screenscraper.fr/webapi2.php).
+Game details show available variants and the selected language separately for
+the title and description. Fallback works per field, so a localized title may
+appear with a description in a different language. Refresh and caching retain
+other language variants.
 
-## Connect-Benachrichtigungen
+IGDB `game_localizations` provide region-specific names. ScreenScraper provides
+region-specific names and language-specific `synopsis_*` and genre fields. The
+available variants depend on the game. [IGDB API](https://api-docs.igdb.com/index.html) · [ScreenScraper Web API v2](https://www.screenscraper.fr/webapi2.php)
 
-Unter **Einstellungen → Connect** können mehrere benannte Discord-Webhooks, Gotify-Instanzen, Telegram-Bots und generische HTTP-Webhooks eingerichtet werden. Pro Verbindung stehen Aktivierung, Ereignisauswahl und eine echte Testnachricht zur Verfügung. Unterstützte Ereignisse sind mindestens „an Download-Client übergeben“, „Import erfolgreich“, „Import fehlgeschlagen“ und „Download fehlgeschlagen“. Zustellfehler werden separat wiederholt und ändern keinen erfolgreichen Importstatus.
+<a name="connect-benachrichtigungen"></a>
 
-Für Gotify ist die Instanz-URL plus App-Token erforderlich. Telegram verwendet die API-Basis-URL, Bot-Token und Chat-ID. Token, Webhook-URL und optionale Authorization werden verschlüsselt gespeichert und in Diagnoseausgaben bereinigt. Der generische Webhook erhält per `POST` JSON in dieser Form:
+## Connect notifications
+
+Under **Settings → Connect**, configure multiple named Discord webhooks,
+Gotify instances, Telegram bots, or generic HTTP webhooks. Each connection has
+an enable switch, an event selector, and a test that sends a real notification.
+Events include handoff to a download client, successful import, failed import,
+and failed download. Delivery failures are retried separately and leave a
+successful import status intact.
+
+Gotify requires the instance URL and an app token. Telegram uses an API base
+URL, a bot token, and a chat ID. Ludus encrypts tokens, webhook URLs, and
+optional authorization at rest and redacts them from diagnostics. A generic
+webhook receives a JSON `POST` like this.
 
 ```json
 {
   "eventType": "Imported",
   "occurredAtUtc": "2026-11-27T12:00:00Z",
-  "game": { "title": "Beispielspiel" },
+  "game": { "title": "Example Game" },
   "release": { "title": "Example.Game.Europe" }
 }
 ```
 
-## DAT-Verifikation, Importe und Benennung
+<a name="dat-verifikation-importe-und-benennung"></a>
 
-Unter **Einstellungen → DAT Files** eine Logiqx-XML-`.dat` der passenden Plattform hochladen. Anschließend scannen, um vorhandene Dateien erneut zu prüfen. `[!]` kennzeichnet einen verifizierten ROM- oder Disc-Inhalt. Prüfsummen der gespeicherten Datei, Containerprüfung, DAT-Status und spätere Inhaltsänderungen stehen separat in den Dateidetails. Unter **Audit** zeigt ein Spiel seine Disc-Sets und fehlenden Einträge aus passenden DAT-Releases.
+## DAT verification, imports, and naming
 
-Plattformoptionen steuern erlaubte Endungen, Ordnerspiele und Archiv-Entpacken. Der Scan prüft ZIP/7z lesend und gleicht unterstützte enthaltene Dateien mit den DATs ab. Die Eintrags- und Größenlimits gelten auch bei der Prüfung. CUE/GDI/M3U-Referenzen und deklarierte Disc-Anzahlen fließen in den Zustand `Incomplete` ein. Wird ein Root leer oder unvollständig inventarisiert, bleiben frühere Dateizuordnungen erhalten. Switch-Updates/DLCs werden anhand ihrer Identität dem Basisspiel zugeordnet.
+Upload a Logiqx XML `.dat` for the matching platform under **Settings → DAT Files**.
+Run a scan to check existing files again. `[!]` marks verified ROM or disc
+content. File details show the stored file’s checksums, container verification,
+DAT status, and later content changes separately. A game's **Audit** lists its
+disc sets and missing items from matching DAT releases.
 
-**Scan → Preview scan** zeigt die geplanten Änderungen und Konflikte pro Datei. **Apply changes** prüft Dateien und Datenbankzustand erneut. Ein manueller Import aus **Activity → Queue** nutzt denselben Ablauf. **Library audit** zeigt Duplikate, Dateikonflikte und die zuletzt gespeicherten Laufberichte. Die Laufdaten liegen unter `/config/LibraryRuns`.
+Platform options govern allowed extensions, directory-based games, and archive
+extraction. The scan inspects ZIP and 7z archives without extracting them into the
+library and checks supported members against DATs. Entry and size limits apply
+during inspection. CUE, GDI, and M3U references and expected disc counts can
+produce `Incomplete` status. If a root is empty or only partly inventoried, Ludus
+preserves prior file assignments. Switch updates and DLC are linked to base games
+by their identity.
 
-Der Scan verwendet Größe, Änderungszeit und Erstellungszeit, um bereits gelesene Dateien wiederzuerkennen. **Full verification** liest auch unveränderte Dateien und Container erneut. Änderungen mit identisch erhaltenen Zeitstempeln und gleicher Größe lassen sich mit der Vollprüfung erfassen. Root-übergreifende Verschiebungen werden im Scan über alle Roots geprüft.
+**Scan → Preview scan** shows planned changes and conflicts per path. **Apply
+changes** checks files and database state again. Manual import from
+**Activity → Queue** follows the same flow. **Library audit** lists duplicates,
+file conflicts, and recent run reports. Run data is stored in `/config/LibraryRuns`.
 
-Für erweiterte Disc-Prüfung können Dienstbetreiber die absoluten Pfade zu `chdman` und `dolphin-tool` über `LUDUS_CHDMAN_PATH` und `LUDUS_DOLPHIN_TOOL_PATH` übergeben. Mit den Werkzeugen im Dienst oder Container prüft Ludus eigenständige CHDs ab Version 3 und rekonstruiert RVZ-Images vorübergehend als ISO. CHD verwendet den von `chdman verify` nachgewiesenen CHD-SHA1 für Logiqx-`<disk>`. RVZ kann gegen DAT-Einträge des rekonstruierten Images geprüft werden. Der Platz für die ISO-Datei wird auf dem Konfigurationsvolume geprüft. CHDs mit erforderlichem Parent und Images ohne verfügbaren Decoder zeigen ihren eingeschränkten Prüfstatus an.
+The scan recognizes previously read files using size, modification time, and
+creation time. **Full verification** rereads unchanged files and containers.
+Use it to detect changed contents even when the file size and timestamps
+remain the same. Scan all roots to reconcile moves between roots.
 
-Für lokale Skripte und Integrationen kann die CLI denselben Laufbericht abrufen. Den Schlüssel als `LUDUS_API_KEY` in der Umgebung setzen. Für entfernte Instanzen `--url` mit HTTPS angeben.
+To enable extended disc verification, supply absolute paths to `chdman` and
+`dolphin-tool` using `LUDUS_CHDMAN_PATH` and `LUDUS_DOLPHIN_TOOL_PATH`.
+With these tools available to the service or container, Ludus checks standalone
+CHDs from version 3 and temporarily converts RVZ images to ISO. It compares
+the CHD SHA1 verified by `chdman verify` against Logiqx `<disk>` records. RVZ
+verification can match DAT entries for the reconstructed image. Ludus checks
+free space on the configuration volume before writing an ISO. Parent-dependent
+CHDs and images with no available decoder show their limited verification status.
+
+Local scripts and integrations can use the CLI to retrieve the same run report.
+Set `LUDUS_API_KEY` in your environment. For remote instances, specify an HTTPS
+endpoint with `--url`.
 
 ```text
 Ludus.Api library scan --dry-run --json
 Ludus.Api library scan --root 1 --platform-scope 2 --full --verbose
 Ludus.Api library import --download 42 --dry-run --json
-Ludus.Api library apply --preview <Lauf-ID>
+Ludus.Api library apply --preview <run-id>
 ```
 
-Exit-Code `0` steht für eine fertige Vorschau oder Übernahme, `1` für einen fehlgeschlagenen Lauf oder Verbindungsfehler und `2` für fehlerhafte CLI-Eingaben.
+Exit code `0` indicates a completed preview or apply, `1` a failed run or
+connection error, and `2` invalid CLI input.
 
-Das Standard-Schema ist:
+The default naming template is as follows.
 
 ```text
 {RootFolder}/{Game Title} ({Year})/{Game Title} ({Region}).{ext}
 ```
 
-Root Folder ist die Spielzuordnung. Bei zusammengehörigen Track-/Ordner-Sets bleiben notwendige interne Namen erhalten. Upgrades sichern ersetzte Dateien im Recycling Bin. Nicht abgeschlossene Import-Journale unter `/config/Imports` oder deren Recycling-Dateien nicht manuell löschen.
+The root folder is assigned per game. Related track sets and directory-based
+games retain any required internal names. Upgrades move replaced files into
+the recycling bin. Keep unresolved import journals under `/config/Imports` and
+their associated recycling bin files intact.
 
-## Security, Reverse Proxy und Dashboards
+<a name="security-reverse-proxy-und-dashboards"></a>
 
-Alle REST-Aufrufe liegen unter `/api/v1`. Externe Anwendungen senden weiterhin den Integrationsschlüssel im Header `X-Api-Key`; er ist kein Browser-Login. Im Modus **Forms** verwendet die Oberfläche eine HttpOnly-Cookie-Session und CSRF-Header, ohne eine Basic-Challenge auszulösen. Im Modus **Basic** sendet Ludus `WWW-Authenticate: Basic`; Browser und SignalR verwenden dieselben Administrator-Zugangsdaten. Der Key wird unter **Allgemein & Sicherheit** angezeigt/zurückgesetzt. Ein Reset widerruft alte Sessions und signierte Medien-Links. Credentials in der Datenbank werden mit dem Keyring unter `/config/keys` verschlüsselt; dieser Ordner gehört zur persistenten Sicherung.
+## Security, reverse proxies, and dashboards
 
-Der Reverse Proxy soll HTTPS terminieren, den ursprünglichen `Host` erhalten, `X-Forwarded-For` und `X-Forwarded-Proto` setzen und WebSockets für `/hubs/activity` weiterleiten. In Ludus nur das tatsächlich verwendete private Proxy-Netz und die passende Hop-Anzahl freigeben. Proxy-Vertrauen ersetzt keine Authentifizierung. Ein separater Hostname mit Weiterleitung ab `/` ist der vorgesehene Betrieb; ein beliebiger URL-Unterpfad ist nicht konfiguriert.
+REST routes are under `/api/v1`. External applications send the integration key
+in the `X-Api-Key` header. Browser users sign in with **Forms** or **Basic**.
+Forms uses an HttpOnly session cookie and CSRF headers. Basic sends
+`WWW-Authenticate: Basic` and uses the same administrator credentials for
+browser and SignalR access. View or reset the key under **General & security**.
+A reset revokes existing sessions and signed media links. Database credentials
+are encrypted with the key ring under `/config/keys`. Persist and back up that
+directory alongside the database.
 
-Falls die Administrator-Zugangsdaten vergessen wurden, das Konto ausschließlich lokal auf dem Server neu setzen. Der Befehl fragt Benutzername, Passwort und Passwortbestätigung interaktiv ab; Zugangsdaten stehen weder in der Kommandozeile noch in der Prozessliste oder in Logs. Ludus muss gestoppt sein, damit der Befehl die Instanz exklusiv sperren kann:
+Configure your reverse proxy to terminate HTTPS, preserve the original `Host`,
+set `X-Forwarded-For` and `X-Forwarded-Proto`, and forward WebSockets for
+`/hubs/activity`. In Ludus, trust only the actual private proxy network and set
+the corresponding hop count. Protected routes still require authentication.
+Use a dedicated hostname with proxying from `/`. Serving Ludus at an arbitrary
+URL subpath is unsupported.
+
+If administrator credentials are lost, reset the account locally on the server.
+The command prompts for the username, password, and confirmation. It keeps
+credentials out of arguments, process listings, and logs. Stop Ludus first so
+the command can lock the instance exclusively.
 
 ```bash
 systemctl stop ludus
@@ -329,23 +549,45 @@ systemctl stop ludus
 systemctl start ludus
 ```
 
-Der Befehl verwendet denselben ASP.NET-Core-`PasswordHasher` wie die Webanwendung, stellt den Forms-Modus ein und invalidiert bestehende Sitzungen. Bei einem manuellen portablen Deployment mit gesetzten `Ludus__*`-Umgebungsvariablen lautet der entsprechende Aufruf `dotnet Ludus.Api.dll account set`.
+The command uses the same ASP.NET Core `PasswordHasher` as the web app, switches
+to Forms mode, and invalidates existing sessions. For a manually deployed
+portable build with the `Ludus__*` environment variables set, run
+`dotnet Ludus.Api.dll account set`.
 
-Für Homarr/Homepage eignen sich der anonyme Status-Endpunkt und authentifizierte API-Abfragen wie `/api/v1/system/info`, `/api/v1/system/health` oder `/api/v1/activity/queue`. Ein speziell für Ludus bereitgestelltes Dashboard-Widget ist nicht Teil dieses Repositories. Signierte Medien-URLs enthalten zeitlich begrenzte Zugriffstoken; Proxy-Logs sollten deren Query-Strings ebenfalls nicht dauerhaft sammeln.
+Homarr or Homepage can use the anonymous status endpoint or authenticated API
+queries such as `/api/v1/system/info`, `/api/v1/system/health`, and
+`/api/v1/activity/queue`. This repository provides no dedicated dashboard
+widget. Signed media URLs carry time-limited access tokens. Exclude their
+query strings from retained proxy logs.
 
-## Sicherungen, Restore und Updates
+<a name="sicherungen-restore-und-updates"></a>
 
-### Anwendungssicherungen
+## Backups, restore, and updates
 
-**System → Backups** erstellt konsistente SQLite-Snapshots inklusive Datenbank, Konfiguration, Keyring und Manifest. Geplante ZIPs liegen unter `/config/Backups/scheduled`, manuelle/importierte unter `Backups/manual`. Die Retention gilt für geplante Sicherungen. ROMs, Downloads, Covercache, Logs und Bootstrap-Key sind nicht enthalten.
+<a name="anwendungssicherungen"></a>
 
-Backups enthalten Datenbank **und** Entschlüsselungsschlüssel und müssen vertraulich aufbewahrt werden. Zusätzlich ROMs und Downloads mit deinem Speichersystem sichern; Proxmox-Bind-Mounts benötigen eine eigene Sicherungsstrategie. Eine aktive WAL-Datenbank nicht durch Kopieren nur der `ludus.db` sichern: UI-Backup verwenden oder den Dienst für eine vollständige Offline-Kopie stoppen.
+### Application backups
 
-Ein ZIP kann in einer neuen Ludus-Instanz importiert werden. **Wiederherstellen** prüft das Archiv, bereitet den Austausch vor und beendet den Dienst. Compose beziehungsweise `Restart=always` startet ihn erneut; beim Start wird der Restore vor Migrationen und Hintergrundjobs angewendet. Danach erneut anmelden, Bibliothek scannen und Client-Queue prüfen. ROM-Dateien werden nicht auf ihren früheren Stand zurückgesetzt.
+**System → Backups** creates consistent SQLite snapshots with the database,
+its configuration, the key ring, and a manifest. Scheduled ZIPs are in
+`/config/Backups/scheduled`. Manual and imported ZIPs are in `Backups/manual`.
+Retention applies to scheduled backups. The archives exclude ROMs, downloads,
+the cover cache, logs, and the bootstrap key.
 
-### Docker-Update
+Backups include the database **and** decryption keys. Store them securely. Back
+up ROMs and downloads separately using your storage system, including any
+Proxmox bind mounts. For an active WAL database, use the built-in backup or stop
+the service for a complete offline copy.
 
-Vor einem Update ein UI-Backup erstellen, dann den geprüften neuen Quellstand bereitstellen:
+You can import a ZIP into a new Ludus instance. **Restore** validates the archive,
+stages the replacement, and stops the application. Compose or a systemd unit
+with `Restart=always` starts it again. Startup applies the restore before
+migrations or background jobs. Sign in again, scan the library, and check the
+client queue. Restoring leaves the ROM files at their current versions.
+
+### Docker update
+
+Create an application backup, then deploy the new, verified source checkout.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.hardlinks.yml build --pull
@@ -353,41 +595,71 @@ docker compose -f docker-compose.yml -f docker-compose.hardlinks.yml up -d
 docker compose -f docker-compose.yml -f docker-compose.hardlinks.yml ps
 ```
 
-Beim einfachen Layout die beiden `-f`-Argumente weglassen. Migrationen laufen automatisch beim App-Start. Ein älteres Image nicht ungeprüft gegen eine bereits migrierte Datenbank starten.
+For the basic layout, omit both `-f` arguments. Ludus applies migrations
+automatically on startup. Before running an older image against a migrated
+database, check schema compatibility.
 
-Beim Upgrade werden vorhandene Benutzernamen und Passwort-Hashes unverändert übernommen; eine erneute Einrichtung ist nicht erforderlich. Eine bisher ausschließlich per API-Key geschützte Instanz bleibt für die Browser-Einrichtung gesperrt. Nach dem Upgrade einmalig den Dienst stoppen, `/opt/ludus/current/Ludus.Api account set` lokal ausführen und den Dienst wieder starten. Bestehende `X-Api-Key`-Integrationen arbeiten vor, während und nach diesem Übergang unverändert weiter. Die frühere Token- und Markerdatei werden nicht mehr verwendet und beim Start entfernt.
+An upgrade retains existing usernames and password hashes. An instance that
+previously used only API key authentication keeps browser setup closed. Stop the
+service, run the local `account set` command for your deployment once, and
+restart. Existing `X-Api-Key` integrations continue to work throughout this
+transition. Startup removes the obsolete token and marker files.
 
-Globale Altprofile werden pro tatsächlich verwendeter Plattform verlustfrei dupliziert; Spiele werden dem passenden Klon zugeordnet und Custom-Format-Scores kopiert. Ein unbenutztes Profil bleibt erhalten und wird der Plattform mit der kleinsten ID zugeordnet. Nach dem Upgrade die Zuordnung dieses Profils prüfen und bei Bedarf über die Profilseite ändern. Vor dem Update wie üblich ein Backup erstellen.
+Legacy global profiles are copied for each platform that uses them. Ludus
+reassigns games to the appropriate copy and preserves custom format scores.
+An unused profile is kept and assigned to the platform with the lowest ID.
+Check its platform after upgrading and change it on the profile page if
+needed. Back up the instance before applying the update.
 
-### Natives Update
+<a name="natives-update"></a>
 
-Den neuen, geprüften Checkout bereitstellen und denselben Installer erneut ausführen:
+### Native update
+
+Put the new, verified checkout in place and rerun the installer.
 
 ```bash
 cd /root/Ludus
 bash install-lxc.sh
 ```
 
-Gespeicherte Pfade und Benutzer-IDs werden übernommen. Der Installer serialisiert parallele Aufrufe, baut zuerst ein neues Release und stoppt den Dienst erst für den Wechsel. Bei vorhandener Datenbank erstellt er vorher ein Offline-Archiv von `/config` ohne dessen `Backups` und `logs`; Mediencache, Recycling Bin und Import-Journale sind enthalten. Je nach Umfang ist dafür zusätzlich freier Speicher nötig.
+The installer reuses stored paths and user IDs, serializes simultaneous runs, and
+builds the new release before stopping the service for the switch. If a database
+exists, it first creates an offline archive of `/config` excluding `Backups` and
+`logs`. The archive includes the media cache, recycling bin, and import
+journals. Allow enough space for the archive as well as the new release.
 
-Bei Fehlern vor der Aktivierung bleibt der bisherige Dienst aktiv beziehungsweise wird wieder gestartet. Scheitert die neue Aktivierung, wird der neue Dienst gestoppt; Release und Wiederherstellungsarchiv bleiben erhalten. Es gibt keinen automatischen Code-Downgrade nach möglichen Datenbankmigrationen. Ältere Releases und Offline-Archive werden nicht automatisch entfernt.
+If an error occurs before activation, the installer keeps the previous service
+running or restarts it. If activation fails, it stops the new service and keeps
+the release and recovery archive. After possible database migrations, rollback
+requires a deliberate code and data restore. The installer retains older
+releases and offline archives.
 
-Für eine manuelle Wiederherstellung zunächst `systemctl stop ludus` ausführen. Den aktuellen Konfigurationsstand separat sichern, das gewünschte Offline-Archiv in ein neues leeres Verzeichnis entpacken und prüfen. Erst dann den Konfigurations-Mount und den `current`-Symlink auf einen zusammengehörigen Stand zurücksetzen; die alte Konfiguration nicht über eine bestehende WAL-Datenbank entpacken. Dateibesitzer und Schlüsselrechte wiederherstellen. Bei einem bind-gemounteten `/config` den Mount-Inhalt gezielt austauschen statt den Mountpoint umzubenennen. ROM-Veränderungen benötigen gegebenenfalls eine separate Speichersicherung.
+For manual recovery, first run `systemctl stop ludus`. Back up the current
+configuration separately, extract the chosen offline archive into a new,
+empty directory, and inspect it. Restore the configuration mount and the
+`current` symlink as a matching pair. Avoid extracting the archive over an
+existing WAL database. Restore ownership and key permissions. With a bind-mounted
+`/config`, replace the contents of the mount. Use a separate storage backup to
+undo ROM file changes if needed.
 
-## Fehlerdiagnose
+<a name="fehlerdiagnose"></a>
 
-| Symptom | Prüfung |
+## Troubleshooting
+
+| Symptom | Check |
 | --- | --- |
-| Oberfläche nicht erreichbar | Bind-Adresse, Portfreigabe/Firewall, `systemctl status ludus` oder `docker compose ps` |
-| `226/NAMESPACE` im LXC | Container-/AppArmor- und systemd-Mount-Berechtigungen prüfen; Sandbox nicht pauschal deaktivieren |
-| `RootNotWritable` | Pfad aus Sicht des Dienstes, UID/GID-Abbildung, ACLs und systemd `ReadWritePaths` |
-| `RemotePathMappingMissing` | Client-Host und Pfadpräfix, tatsächliche lokale Einbindung, Inhalt unterhalb des Download-Roots |
-| Import kopiert statt zu verlinken | Gemeinsamer Mount, gleiche Dateisysteme, Quell-Schreibrechte und Hardlink-Unterstützung |
-| Kein Suchtreffer | Provider-System-ID, überwachte Plattform/Spiel, Indexer-Kategorien, gespeicherte Credentials und Test-Buttons |
-| Release ist abgelehnt | In der interaktiven Suche rotes Badge öffnen: Region, Status, Format, Mindestscore, Sperre oder Cutoff prüfen |
-| `SubmissionNeedsReconciliation` | Nach unterbrochenem Submit den Client-Auftrag und dessen Ludus-Token prüfen; keinen zweiten Auftrag blind starten |
-| Wiederholte Anmeldung/CSRF-Fehler | Browser-Cookies, Host-/HTTPS-Weiterleitung und tatsächliche Trusted Proxies prüfen |
-| Download-Client nicht erreichbar | Container-DNS/Netzwerk, tatsächliche Basis-URL und separater Credential-Eintrag |
-| Keyring-/Entschlüsselungsfehler | Richtigen `/config`-Mount einschließlich `keys` wiederherstellen, Schlüssel nicht neu generieren/löschen |
+| Web interface is unreachable | Bind address, port exposure and firewall rules, `systemctl status ludus` or `docker compose ps` |
+| `226/NAMESPACE` in LXC | Container, AppArmor, and systemd mount permissions while keeping the sandbox enabled |
+| `RootNotWritable` | Path as seen by the service, UID/GID mappings, ACLs, and systemd `ReadWritePaths` |
+| `RemotePathMappingMissing` | Client host and path prefix, actual local mount, and content under the download root |
+| Import copies instead of linking | Shared mount, same filesystem, source write permissions, and hardlink support |
+| No search results | Provider system ID, game and platform monitoring, indexer categories, saved credentials, and connection tests |
+| Release is rejected | Open the red badge in interactive search to see whether the region, status, format, minimum score, block, or cutoff caused the rejection |
+| `SubmissionNeedsReconciliation` | After an interrupted submission, check the client job and its Ludus token before starting another job |
+| Repeated sign-in prompts or CSRF errors | Browser cookies, host and HTTPS forwarding, and the actual trusted proxies |
+| Download client is unreachable | Container DNS and networking, configured base URL, and separate credential field |
+| Key ring or decryption error | Restore the correct `/config` mount including `keys` and keep the original keys |
 
-**System → Logs → Diagnose-ZIP** liefert bereinigte Logs und Systeminformationen ohne Datenbank/Keyring. Ein gewöhnliches Backup oder rohe Serverlogs sind kein Ersatz dafür. Rotierende Logs liegen unter `/config/logs/ludus.txt` und `ludus.debug.txt`.
+**System → Logs → Diagnostics ZIP** provides sanitized logs and system data while
+excluding the database and key ring. Use it when sharing diagnostic information.
+Rotating logs are stored under `/config/logs` as `ludus.txt` and `ludus.debug.txt`.

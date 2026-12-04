@@ -1,206 +1,105 @@
-# Schritt 3 – Downloads, Import und Hintergrundverarbeitung
+<a name="schritt-3--downloads-import-und-hintergrundverarbeitung"></a>
 
-Dieser Stand implementiert die Download- und Importdienste einschließlich ihrer
-Registrierung und periodischen Ausführung. Konfigurationscontroller, Forms-Login,
-Library-Scan, Health-Engine und Systemdienste folgen in Schritt 4; die Bedienoberfläche
-folgt in Schritt 5. Der Start legt keine Spiele, Client-Zugangsdaten oder Indexer an.
+# Step 3 — Downloads, imports, and background processing
 
-## Komponenten
+This document describes the Step 3 download and import services, their registration, and scheduled execution. Step 4 adds configuration controllers, Forms authentication, the library scanner, health checks, and system services. Step 5 adds the web interface. Supply your own games, download client credentials, and indexers.
 
-| Pfad unter `src` | Aufgabe |
+<a name="komponenten"></a>
+
+## Components
+
+| Path under `src` | Responsibility |
 |---|---|
-| `Ludus.Application/Downloads` | Client-Verträge, normalisierte Zustände und Echtzeitereignisse |
-| `Ludus.Infrastructure/DownloadClients` | qBittorrent, Transmission, SABnzbd und gemeinsamer HTTP-Transport |
-| `Ludus.Infrastructure/Downloads` | Grab, CDH, Cooldown, Blocklist, Ersatzsuche und Client-Bereinigung |
-| `Ludus.Infrastructure/Imports` | Pfadübersetzung, Archive, Dateisätze, Hashes, DAT-Abgleich, Naming, Recycling und Wiederaufnahme |
-| `Ludus.Infrastructure/Workers` | Zeitplanung, Download-Refresh, RSS-Abgleich, Recycling-Aufräumen |
-| `Ludus.Infrastructure/Notifications` | Persistente Webhook-Warteschlange und Testversand |
-| `Ludus.Api/Hubs` | SignalR-Publisher und Zugangsschutz für `/hubs/activity` |
+| `Ludus.Application/Downloads` | Client contracts, normalized states, and real-time events |
+| `Ludus.Infrastructure/DownloadClients` | qBittorrent, Transmission, SABnzbd, and shared HTTP transport |
+| `Ludus.Infrastructure/Downloads` | Release submission, CDH, cooldown, blocklist, replacement searches, and client cleanup |
+| `Ludus.Infrastructure/Imports` | Path mapping, archives, file sets, hashes, DAT matching, naming, recycling, and recovery |
+| `Ludus.Infrastructure/Workers` | Scheduling, download refresh, RSS sync, and recycling cleanup |
+| `Ludus.Infrastructure/Notifications` | Persistent webhook queue and test delivery |
+| `Ludus.Api/Hubs` | SignalR publisher and access control for `/hubs/activity` |
 
-Die Migration `DownloadAutomation` ergänzt einen eindeutigen Submission-Token,
-ausstehende Bereinigungs-/Ersatzsuchaufträge und `WebhookDeliveries`. Der vorhandene
-Startpfad wendet sie automatisch an. Alte Einstellungen und Bibliothekseinträge
-bleiben erhalten.
+The `DownloadAutomation` migration adds a unique submission token, pending cleanup and replacement search flags, and `WebhookDeliveries`. Ludus applies it on startup and preserves existing settings and library entries.
 
-## Download-Clients und Isolation
+<a name="download-clients-und-isolation"></a>
 
-Alle Adapter akzeptieren ausschließlich die Kategorie beziehungsweise das Label
-`ludus`. Vor Lösch- und Tag-Operationen prüfen sie erneut die aktuelle Zuordnung.
-Bereits vorhandene fremde Downloads werden nicht übernommen. Konfiguration und
-Quell-URLs bleiben über die vorhandene Data-Protection-Abstraktion verschlüsselt.
+## Download clients and isolation
 
-| Client | API und Zuordnung | Importpfad und Abschluss |
+Adapters accept only the `ludus` category or label. They check ownership again before removing or tagging an item. Independently added downloads stay under the client's control. Data Protection encrypts client configuration and source URLs.
+
+| Client | API and ownership | Import path and completion |
 |---|---|---|
-| qBittorrent | Web API v2, Login-Cookie pro Aufruf, `category=ludus`, Submission-Tag | `content_path`; optionale Bereinigung erst bei gestopptem Torrent mit nachweislich erfülltem Ratio-/Zeitlimit |
-| Transmission | Transmission 4.x, Legacy-RPC, HTTP-409-Session-Aushandlung, `labels=[ludus, token]` beim Hinzufügen | `downloadDir` und Dateiliste; `isFinished` steuert die optionale Entfernung |
-| SABnzbd | JSON-API mit POST-Formular, `cat=ludus`, paginierte Queue und History | `history.storage`; Abschluss erst nach erfolgreicher Nachverarbeitung |
+| qBittorrent | Web API v2, login cookie per call, `category=ludus`, submission tag | `content_path`. Optional cleanup requires a stopped torrent with a confirmed ratio or time limit. |
+| Transmission | Transmission 4.x, legacy RPC, HTTP 409 session negotiation, `labels=[ludus, token]` on submission | `downloadDir` plus the file list. `isFinished` controls optional removal. |
+| SABnzbd | JSON API with POST form, `cat=ludus`, paginated queue and history | `history.storage`. Completion requires successful post-processing. |
 
-Transmission bietet in dieser RPC-Schnittstelle keinen serverseitigen Label-Filter.
-Ludus liest deshalb zuerst ausschließlich Hashes und Labels und fordert detaillierte
-Datei-/Fortschrittsdaten nur für passende Hashes an. Transmission-Versionen ohne
-Labels beim Hinzufügen werden abgewiesen. Grundlage ist die
-[offizielle RPC-Spezifikation](https://github.com/transmission/transmission/blob/4.0.6/docs/rpc-spec.md).
+This Transmission RPC interface lacks a server-side label filter. Ludus reads hashes and labels first and fetches file details and progress only for matching hashes. Transmission versions that lack labels on submission are rejected. [Transmission RPC specification](https://github.com/transmission/transmission/blob/4.0.6/docs/rpc-spec.md)
 
-qBittorrent und Transmission erhalten optional `ludus-imported`. SABnzbd hat keinen
-entsprechenden frei veränderbaren History-Tag; dort bleibt der Importstatus in Ludus
-maßgeblich. Die Adapter orientieren sich an der
-[qBittorrent Web API](https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-5.0%29)
-und der [SABnzbd API](https://sabnzbd.org/wiki/configuration/4.5/api).
+qBittorrent and Transmission can receive the `ludus-imported` tag or label. Ludus tracks the import state for SABnzbd, whose history lacks an equivalent editable tag. [qBittorrent Web API](https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-5.0%29) · [SABnzbd API](https://sabnzbd.org/wiki/configuration/4.5/api)
 
-Ein Grab wird vor dem HTTP-Aufruf mit einem eindeutigen Token gespeichert. Der Token
-steht im Torrent-Tag/-Label beziehungsweise im SABnzbd-Auftragsnamen. Nach einem
-Timeout oder Prozessabbruch sucht der nächste Refresh diesen Token. Unbestätigte
-Aufträge werden nicht blind erneut gesendet; eine Health-Warnung fordert die
-Klärung des Client-Zustands an. Das vermeidet doppelte Downloads bei verlorenen
-HTTP-Antworten.
+Before submitting a release, Ludus records the grab with a unique token. The token appears in the torrent tag or label or in the SABnzbd job name. After a timeout or process exit, the next refresh looks for that token. Unconfirmed jobs raise a health warning so the operator can reconcile the client state before resubmitting. This prevents duplicate downloads when a response is lost.
 
-HTTP-Aufrufe haben ein 30-Sekunden-Limit und eine Antwortgrenze von 16 MiB.
-Automatische Redirects und geteilte Cookie-Container sind ausgeschaltet.
-Clientantworten, Authorization-Header, Webhook-URLs und Passwörter werden nicht
-geloggt. Fehlercodes ersetzen möglicherweise sensitive Server-Fehlertexte.
+HTTP calls have a 30-second time limit and a 16 MiB response limit. The transport disables automatic redirects and shared cookie containers. Logs omit client responses, Authorization headers, webhook URLs, and passwords. Error codes replace potentially sensitive server text.
 
-## CDH und Fehlerbehandlung
+<a name="cdh-und-fehlerbehandlung"></a>
 
-Der Coordinator verarbeitet nur in Ludus registrierte Aufträge, die zusätzlich
-zur isolierten Client-Kategorie gehören. Es gibt keinen Watch-Folder. Ist
-Completed Download Handling deaktiviert, bleibt die Queue sichtbar und fertige
-Aufträge können weiterhin manuell importiert werden; nur der automatische Import
-ist ausgesetzt.
+## Completed Download Handling and failures
 
-1. Queue-Daten aktualisieren: Status, Größe, Fortschritt, Geschwindigkeit und ETA.
-2. Fertige Downloads anhand des vom Client gelieferten Pfads importieren.
-3. Erst nach erfolgreichem Datenbank-Commit Tag setzen und gegebenenfalls bereinigen.
-4. Torrents bis zum erfüllten Seed-Ziel erhalten; erfolgreiche Bereinigung löscht
-   die Quelldaten nicht.
+The coordinator processes jobs registered in Ludus and assigned to its category or label. When Completed Download Handling is disabled, the queue remains visible and operators can import completed jobs manually. Add existing files through the library scanner introduced in Step 4.
 
-Tracker-/Netzwerkfehler erzeugen einen sieben Tage gültigen Cooldown. Beschädigte
-Archive oder ungültige Importinhalte erzeugen eine permanente Sperre. Eine
-permanente Sperre wird nicht zu einem Cooldown herabgestuft. Bei aktivem
-`RemoveFailed` entfernt Ludus den fehlgeschlagenen Auftrag; Quelldaten werden nur
-bei permanenter Sperre zur Löschung an den Client übergeben. Die dauerhaft
-gespeicherte Grab-Herkunft unterscheidet automatische von interaktiven Grabs.
-`Redownload Failed` und `Redownload Failed from Interactive Search` steuern die
-Ersatzsuche daher unabhängig. Jede Ersatzsuche behält Plattform und Qualitätsprofil
-bei und berücksichtigt Blocklist, Cooldown, Monitoring, Mindestscore und Cutoff.
-Ein gespeicherter Verarbeitungszeitpunkt verhindert doppelte Fehlerverarbeitung.
+1. Refresh queue status, size, progress, speed, and ETA.
+2. Import completed downloads from the paths reported by the client.
+3. Tag or clean up the job after the database commit succeeds.
+4. Keep torrents until their seed targets are met. Successful cleanup preserves source files.
 
-Lokale Probleme wie fehlender Mount, Schreibrechte, voller Datenträger oder eine
-Zielkollision lösen eine Warnung und einen späteren Importversuch aus. Sie sperren
-das Release nicht. qBittorrent-Tracker werden für `stalledDL` geprüft; ein bloßes
-Warten auf Peers führt nicht zur Sperre. SABnzbd liefert keine zuverlässige
-Geschwindigkeit pro Job; dafür wird die Änderung der heruntergeladenen Bytes
-zwischen zwei Refreshes verwendet.
+Tracker and network failures trigger a seven-day cooldown. Corrupt archives and invalid import content trigger permanent blocks. Permanent blocks keep their status on later failures. With `RemoveFailed` enabled, Ludus removes failed jobs. It asks the client to delete source data only for permanent blocks. Ludus stores whether each grab was automatic or interactive. `Redownload Failed` and `Redownload Failed from Interactive Search` control replacement searches independently. A replacement search retains the platform and quality profile and respects the blocklist, cooldown, monitoring, minimum score, and cutoff. A stored processing timestamp avoids handling the same failure twice.
 
-## Pfade und Import
+Missing mounts, permission errors, full disks, and destination collisions raise a warning and allow a later import retry. qBittorrent tracker errors are checked for `stalledDL`. Waiting for peers by itself leaves the release eligible. For SABnzbd, speed is estimated from the change in downloaded bytes between refreshes.
 
-Remote Path Mappings vergleichen den Host und das vollständige Pfadpräfix mit
-Verzeichnisgrenze. Bei mehreren Treffern gewinnt das längste Präfix. Ohne Mapping
-muss der Content-Pfad innerhalb des konfigurierten Download-Verzeichnisses liegen.
-Der Download-Root selbst ist kein zulässiger Content-Pfad. Für Transmission-Sets
-ohne gemeinsamen Unterordner ist daher eine getrennte Ablage erforderlich.
+<a name="pfade-und-import"></a>
 
-Der Importer lehnt Traversal, Symlinks/Reparse-Points, fremde Zieldateien und
-überschneidende Download-/Bibliothekspfade ab. Root Folders müssen bereits
-existieren. Die Plattform legt fest, ob ZIP/7z entpackt werden. Dafür wird
-SharpCompress verwendet; ein externes `7z`-Programm ist nicht nötig. Anzahl und
-entpackte Gesamtgröße werden begrenzt. Verschlüsselte Archive, doppelte Ziele,
-abgeschnittene Daten und Prüfsummenfehler werden abgewiesen. ZIP-CRC32 wird immer
-verglichen, 7z-CRC32 zusätzlich, sofern die Bibliothek einen von null verschiedenen
-Wert liefert. Das zugrunde liegende
-[7z-Entry-Modell](https://github.com/adamhathcock/sharpcompress/blob/master/src/SharpCompress/Common/SevenZip/SevenZipEntry.cs)
-repräsentiert eine fehlende CRC mit null.
+## Paths and imports
 
-Alle importierten Dateien erhalten CRC32, MD5 und SHA1 sowie den DAT-Status aus
-Schritt 2. Ein fehlender oder abweichender DAT-Treffer verhindert den Import nicht;
-er bleibt als Unverified beziehungsweise Modified erkennbar. Tatsächliche
-ROM-/Deskriptornamen werden erneut gegen das Qualitätsprofil geprüft.
+Remote Path Mappings match the host and a complete path prefix with a directory boundary. The longest matching prefix wins. Without a mapping, the content path must be below the configured downloads directory. Transmission sets without a common subdirectory need separate storage below that root.
 
-Einzeldateien nutzen das Naming-Schema oder einen eindeutigen kanonischen DAT-Namen.
-Bei CUE/GDI-Sets bleiben referenzierte Namen und relative Verzeichnisse erhalten.
-Fehlende Tracks verhindern den Import des gesamten Sets. Mehrere Discs erhalten
-eine UTF-8-M3U mit relativen Verweisen. PS3-, Wii-U- und DOS-Ordnerspiele behalten
-ihre Verzeichnisstruktur einschließlich Support-Dateien.
+The importer rejects path traversal, symlinks and reparse points, unmanaged destination files, and overlapping download and library paths. Create root folders in advance. The platform controls whether ZIP and 7z archives are unpacked. SharpCompress handles extraction with file count and expanded size limits. The importer rejects encrypted archives, duplicate destinations, truncated data, and checksum errors. It always compares ZIP CRC32 and compares 7z CRC32 when the library supplies a nonzero value. In the 7z entry model, zero represents an absent CRC. [SharpCompress 7z entry model](https://github.com/adamhathcock/sharpcompress/blob/master/src/SharpCompress/Common/SevenZip/SevenZipEntry.cs)
 
-Switch-Title-IDs ordnen Updates und DLCs dem bereits registrierten Spiel zu;
-widersprüchliche Basis-IDs werden abgewiesen. Zusatzinhalte liegen unter `Updates`
-beziehungsweise `DLC`. Ein DLC allein macht ein fehlendes Basisspiel nicht verfügbar.
+At Step 3 the importer recorded CRC32, MD5, SHA1, and the DAT status from Step 2. Missing and conflicting matches appeared as `Unverified` and `Modified`. The importer reevaluated ROM and descriptor names against the quality profile. The [current README](../README.md#overview) summarizes the newer verification workflow.
 
-## Dateitransaktionen und Recycling
+Single-file imports use the naming template or a unique canonical DAT name. CUE and GDI sets retain referenced names and relative directories. Missing tracks block the whole import. Multi-disc imports receive a UTF-8 M3U with relative references. PS3, Wii U, and DOS folder games preserve their directory layout and support files.
 
-Neue Dateien werden zunächst im zugewiesenen Root unter `.ludus-staging/<id>`
-vorbereitet und geprüft. Native Hardlinks werden bevorzugt. Da .NET 10 keinen
-`File.CreateHardLink` bereitstellt, verwendet `AtomicFiles` die Betriebssystemaufrufe
-`CreateHardLinkW` beziehungsweise `link`. Bei nicht unterstütztem Dateisystem oder
-Mount-Grenzen erfolgt eine Kopie über eine temporäre Datei mit anschließendem Rename.
-Die Download-Quelle bleibt zum Seeden erhalten.
+Switch title IDs attach updates and DLC to an existing game. Conflicting base IDs are rejected. Additional content goes under `Updates` or `DLC`. Availability still requires a base game.
 
-Die Platzprüfung läuft auf dem tatsächlichen Ziellaufwerk und berücksichtigt
-Dateigröße, konfigurierten Restfreiraum und Hardlinks. Bei Platzmangel bleibt ein
-verständlicher Importstatus erhalten. Ludus verwaltet nur als eigene Spielordner
-erfasste Verzeichnisse: leere Ordner für überwachte Spiele können angelegt und nur
-dann entfernt werden, wenn sie tatsächlich leer sind. Root Folders, fremde
-Verzeichnisse und Ziele außerhalb der Bibliothek werden nie entfernt.
+<a name="dateitransaktionen-und-recycling"></a>
 
-Unter Linux können neue Verzeichnisse und kopierte Dateien einen konfigurierten
-Modus sowie optional eine Gruppe erhalten. Nicht gesetzte Werte lassen UMASK und
-Containerkonfiguration wirken. Bei Hardlinks werden Dateirechte nicht nachträglich
-geändert, weil Quelle und Ziel denselben Inode teilen. Unter Windows kennzeichnet
-die Oberfläche diese Optionen als nicht wirksam.
+## File transactions and recycling
 
-Vor Änderungen an bestehenden Bibliotheksdateien wird ein Journal unter
-`/config/Imports/<download-id>.json` geschrieben. Alte Dateien werden zunächst in
-den Recycling Bin kopiert und per SHA1 geprüft, dann aus ihrem bisherigen Ziel
-entfernt. Neue Dateien werden einzeln atomar aus dem Staging veröffentlicht;
-anschließend werden Dateizeilen, History, Importstatus und Webhook-Aufträge in
-einer Datenbanktransaktion gespeichert.
+Ludus prepares and verifies new files under `.ludus-staging/<id>` inside the assigned root. `AtomicFiles` prefers native hardlinks through `CreateHardLinkW` or `link`. Across mount boundaries or on file systems without hardlink support, it copies to a temporary file and renames it. Download sources remain available for seeding.
 
-Eine Veröffentlichung mehrerer Dateien ist keine einzelne atomare Dateisystemoperation.
-Das Journal ermöglicht die Wiederaufnahme nach einem Prozessabbruch, auch wenn
-der Download-Client inzwischen nicht erreichbar ist. Bereits veröffentlichte
-Dateien werden vor der Fortsetzung geprüft. Externe Änderungen blockieren die
-Wiederaufnahme statt Dateien ungeprüft zu überschreiben. Nicht abgeschlossene
-Journale und ihre Recycling-Kopien dürfen nicht manuell entfernt werden.
+Free-space checks run on the destination volume and account for file size, the configured reserve, and hardlinks. Insufficient space is reported as an import status. Ludus can create empty folders for monitored games and remove its own tracked folders once they are empty and no longer needed. Root folders, unmanaged directories, and paths outside the library are excluded from cleanup.
 
-Die Recycling-Bereinigung entfernt nur Ordner abgeschlossener Imports, deren
-Importzeit außerhalb der konfigurierten Aufbewahrung liegt; Standard sind 30 Tage.
-Für Hardlinks über Containergrenzen gilt weiterhin der gemeinsame Mount aus
-`docker-compose.hardlinks.yml` und dem [Servarr Docker Guide](https://wiki.servarr.com/docker-guide).
+On Linux, newly created directories and copied files can receive a configured mode and an optional group. Defaults follow the process umask and container configuration. Hardlinks share an inode, so Ludus avoids changing their permissions after creation. The Windows UI indicates when these options have no effect.
 
-## Worker, Webhooks und SignalR
+Before replacing library files, Ludus writes a journal at `/config/Imports/<download-id>.json`. It copies old files to the recycling bin, verifies them by SHA1, and then removes the originals. Ludus publishes each new file atomically from staging and commits file records, history, import status, and webhook jobs in one database transaction.
 
-`AutomationWorker` führt fällige Aufgaben anhand der Datenbankplanung aus. Der
-Standard ist Download-Refresh alle 15 Sekunden, RSS-Sync alle 15 Minuten und
-Recycling-Bereinigung täglich. Aufgaben laufen seriell, ohne überlappende Imports
-oder Grabs. Ein langsamer Client kann nachfolgende Aufgaben verzögern. Beim Start
-werden verwaiste laufende Task-Einträge als unterbrochen markiert.
+Publication is atomic per file. The journal lets Ludus resume after an interruption even if the download client is unavailable. It checks files already published before resuming. External edits block recovery to protect the affected files. Keep pending journals and their recycling copies in place.
 
-Webhooks werden zusammen mit dem fachlichen Ereignis in `WebhookDeliveries`
-gespeichert. Die Zustellung erfolgt mit exponentiellen Wiederholungen, höchstens
-zehn Versuchen und maximal einer Stunde Abstand. Nach zehn Fehlern bleibt der
-Auftrag zur Diagnose gespeichert. Die Zustellung erfolgt mindestens einmal;
-ein Abbruch nach erfolgreichem HTTP-Aufruf kann eine doppelte Benachrichtigung
-verursachen. Discord-Mentions sind deaktiviert. Mehrere benannte Verbindungen
-können je Ereignis aktiviert und direkt getestet werden. Discord, Gotify, Telegram
-und generische HTTP-Webhooks erhalten jeweils ihr natives Nachrichtenformat;
-Tokens und geheime URLs werden mit dem vorhandenen Secret-Schutz gespeichert und
-in Diagnoseausgaben bereinigt. Ein Zustellfehler verändert den Status eines bereits
-erfolgreichen Imports nicht.
+Recycling cleanup removes only folders for completed imports older than the configured retention period, which defaults to 30 days. Hardlinks across containers need a shared mount. [Hardlink Compose override](../docker-compose.hardlinks.yml) · [Servarr Docker Guide](https://wiki.servarr.com/docker-guide)
 
-Der Hub `/hubs/activity` sendet `queueUpdated`, `importStatus`, `rssUpdated`,
-`taskUpdated` und `healthWarning`. Handshake und Transport verlangen bereits den
-`X-Api-Key`-Header; Query-String-Keys werden nicht unterstützt. Native SignalR-Clients
-können diesen Header verwenden. Browser-WebSockets erhalten die Cookie-Session in
-Schritt 4; bis dahin erfordert ein Browserclient einen Transport mit Header-Unterstützung.
-Der anonyme Status-Endpunkt bleibt unverändert minimal.
+<a name="worker-webhooks-und-signalr"></a>
 
-## Verifikation und Grenzen
+## Workers, webhooks, and SignalR
 
-Die Tests verwenden echte temporäre SQLite-Datenbanken und Dateisysteme sowie
-kontrollierte HTTP-Antworten für externe Dienste. Sie prüfen unter anderem
-Kategorie-Isolation, Session-Aushandlung, Import/Upgrade, Seeding-Schutz,
-Cooldown/Blocklist/Ersatzsuche, ZIP/7z, Archiv-Traversal und CRC-Fehler, CUE/GDI/M3U,
-Ordnerspiele, DLC-Zuordnung, Hardlinks/Kopien, Wiederaufnahme, Webhook-Retry und
-den geschützten SignalR-Handshake.
+`AutomationWorker` runs tasks on the database schedule. Download refresh defaults to every 15 seconds, RSS sync to every 15 minutes, and recycling cleanup to daily. Scheduled work runs sequentially. A slow client can delay later tasks. On startup, orphaned running tasks are marked interrupted.
+
+Ludus records webhook deliveries in `WebhookDeliveries` with the triggering event. Delivery retries use exponential backoff, with at most ten attempts and a maximum delay of one hour. Failed entries remain available for diagnosis after ten attempts. Delivery is at least once, so an interruption after a successful HTTP call can cause duplicates. Discord mentions are disabled. Multiple named connections can be enabled for each event and tested directly. Discord, Gotify, Telegram, and generic HTTP webhooks use their respective payload formats. Data Protection encrypts tokens and secret URLs, which are redacted from diagnostics. An import stays successful if its webhook delivery fails.
+
+In Step 3, `/hubs/activity` published `queueUpdated`, `importStatus`, `rssUpdated`, `taskUpdated`, and `healthWarning`. The handshake and transport used the `X-Api-Key` header. Browser WebSockets gain a session-cookie option in Step 4. The anonymous status endpoint stays minimal.
+
+<a name="verifikation-und-grenzen"></a>
+
+## Verification and limits
+
+Tests use temporary SQLite databases, real file-system operations, and controlled external HTTP responses. They cover category isolation, session negotiation, import and upgrade behavior, seed-source protection, cooldowns and permanent blocks, replacement searches, ZIP and 7z, archive traversal and CRC errors, CUE/GDI/M3U, folder games, DLC matching, hardlinks and copies, recovery, webhook retries, and the protected SignalR handshake.
 
 ```powershell
 dotnet build src/Ludus.sln -c Release --no-restore
@@ -209,7 +108,4 @@ npm --prefix frontend run build
 dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/Ludus.Infrastructure --startup-project src/Ludus.Api --configuration Release --no-build
 ```
 
-Live-Tests gegen echte Download-Clients, Tracker, Discord und einen Linux-Dockerhost
-sind in dieser Umgebung nicht erfolgt. Die Client-Integration ist durch HTTP-Vertragstests
-geprüft; der native Hardlink-Test lief auf Windows. Das vollständige Frontend und
-die Konfigurations-REST-API gehören zu den folgenden Phasen.
+HTTP contract tests cover the client integrations. The native hardlink test ran on Windows. Live download clients, trackers, Discord, and a Linux Docker host were outside this test run. The frontend and configuration API are covered in later steps.

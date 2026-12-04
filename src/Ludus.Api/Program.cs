@@ -97,7 +97,7 @@ if (accountCommand)
         : 2;
     if (Environment.ExitCode == 2 && (args.Length != 2 || !string.Equals(args[1], "set", StringComparison.OrdinalIgnoreCase)))
     {
-        Console.Error.WriteLine("Verwendung / Usage: Ludus.Api account set");
+        Console.Error.WriteLine("Usage: Ludus.Api account set");
     }
     return;
 }

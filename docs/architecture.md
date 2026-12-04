@@ -1,17 +1,17 @@
-# Ludus – Architekturstand nach Schritt 1
+<a name="ludus--architekturstand-nach-schritt-1"></a>
 
-Die Ergänzungen aus Schritt 2 sind in [step-2.md](step-2.md) dokumentiert.
-Downloads, Import, Worker und SignalR aus Schritt 3 sind in [step-3.md](step-3.md)
-dokumentiert. Die folgenden Abschnitte beschreiben die ursprüngliche Basis aus Schritt 1.
-API, Authentifizierung, Metadaten und Systemdienste aus Schritt 4 stehen in
-[step-4.md](step-4.md).
+# Ludus architecture at Step 1
 
-Dieser Stand enthält die kompilierbare Betriebs- und Persistenzbasis. Er beschafft
-noch keine Releases und bietet noch keine Verwaltungs-API. Die funktionsfähige
-öffentliche Statusseite dient zur Prüfung der Asset-Pipeline. Die React-,
-TypeScript- und Tailwind-Oberfläche mit den sechs Ansichten entsteht in Schritt 5.
+This document records the initial operating and persistence foundation. Step 1
+included a working public status page to exercise the asset pipeline. Release
+acquisition and the management API came in later steps. See [Step 2](step-2.md) for
+release parsing and verification, [Step 3](step-3.md) for downloads, import, workers,
+and SignalR, [Step 4](step-4.md) for the API, authentication, metadata, and system
+services, and [Step 5](step-5.md) for the React, TypeScript, and Tailwind interface.
 
-## Projektstruktur und Abhängigkeiten
+<a name="projektstruktur-und-abhängigkeiten"></a>
+
+## Project structure and dependencies
 
 ```text
 Ludus/
@@ -60,9 +60,9 @@ Ludus/
 └── tests/Ludus.Infrastructure.Tests/
 ```
 
-Jedes Backend-Projekt enthält seine eigene `.csproj` und `packages.lock.json`.
-`wwwroot` wird beim Produktionsbuild aus `frontend/dist` erzeugt und nicht
-eingecheckt. Es gibt keine Abhängigkeit der Domäne von EF, HTTP oder ASP.NET.
+Each backend project has its own `.csproj` and `packages.lock.json`. The production
+build generates `wwwroot` from `frontend/dist`. The domain has no dependencies on
+EF, HTTP, or ASP.NET.
 
 ```mermaid
 flowchart LR
@@ -74,142 +74,138 @@ flowchart LR
     Infrastructure --> Keys[/config/keys]
 ```
 
-Die API ist Composition Root; Application enthält Anwendungsfälle und Ports,
-Infrastructure implementiert technische Adapter. EF-Konfigurationen bleiben in
-Infrastructure. Ein DbContext ist eine scoped Unit of Work. Ein generisches
-Repository um EF wird nicht eingeführt. Neue Anwendungsfälle werden nach Feature
-und nicht in einen globalen Service einsortiert.
+The API is the composition root. Application contains use cases and ports, and
+Infrastructure implements technical adapters and EF configuration. A scoped
+DbContext acts as a unit of work. Use cases live with their features and use EF
+without a generic repository wrapper.
 
-Die folgenden Modulpfade werden mit ihrer Implementierung angelegt:
-
-| Schritt | Modulpfade | Inhalt |
+| Step | Module paths | Contents |
 |---|---|---|
-| 2 | `Application/Releases`, `Application/Verification`, `Application/Profiles`, `Infrastructure/Indexers` | Parser, DAT-Import, Scoring, Indexer |
-| 3 | `Application/Downloads`, `Application/Imports`, `Infrastructure/DownloadClients`, `Infrastructure/Workers`, `Infrastructure/Notifications`, `Api/Hubs` | CDH, Import, Worker, SignalR |
-| 4 | `Api/Features`, `Api/Security`, `Infrastructure/Metadata`, `Infrastructure/Library`, `Infrastructure/Operations` | Controller, Auth, Provider, Scanner, Backups |
-| 5 | `frontend/src/features`, `frontend/src/api`, `frontend/src/locales`, `frontend/src/components` | React-Anwendung |
-| 6 | `install-lxc.sh`, `README.md` | LXC-Installation und vollständiges Betriebshandbuch |
+| 2 | `Application/Releases`, `Application/Verification`, `Application/Profiles`, `Infrastructure/Indexers` | Parsing, DAT import, scoring, indexers |
+| 3 | `Application/Downloads`, `Application/Imports`, `Infrastructure/DownloadClients`, `Infrastructure/Workers`, `Infrastructure/Notifications`, `Api/Hubs` | Completed download handling, import, workers, SignalR |
+| 4 | `Api/Features`, `Api/Security`, `Infrastructure/Metadata`, `Infrastructure/Library`, `Infrastructure/Operations` | Controllers, authentication, providers, scanner, backups |
+| 5 | `frontend/src/features`, `frontend/src/api`, `frontend/src/locales`, `frontend/src/components` | React application |
+| 6 | `install-lxc.sh`, `README.md` | LXC installation and operations guidance |
 
-## Persistenzmodell
+<a name="persistenzmodell"></a>
 
-| Bereich | Tabellen und Beziehungen |
+## Persistence model
+
+| Area | Tables and relationships |
 |---|---|
-| Bibliothek | `Platforms`, `RootFolders`, `Games`, `GameFiles`, `GameMetadataReferences`, `GameMetadataTranslations` |
-| DAT | `DatFiles` → `DatGames` → `DatRoms`; Dateien verweisen optional auf `DatRoms` |
-| Qualität | `QualityProfiles`, `CustomFormats`, `CustomFormatRules`, M:N `QualityProfileFormats` mit profilabhängigem Score |
-| Integration | `Indexers`, `DownloadClients`, `RemotePathMappings`, `MetadataProviders`, `MetadataCache`, `Webhooks` |
-| Aktivität | `Downloads`, `ReleaseBlocks`, `History` |
+| Library | `Platforms`, `RootFolders`, `Games`, `GameFiles`, `GameMetadataReferences`, `GameMetadataTranslations` |
+| DAT | `DatFiles` → `DatGames` → `DatRoms`. Files optionally reference `DatRoms`. |
+| Quality | `QualityProfiles`, `CustomFormats`, `CustomFormatRules`, many-to-many `QualityProfileFormats` with profile-specific scores |
+| Integrations | `Indexers`, `DownloadClients`, `RemotePathMappings`, `MetadataProviders`, `MetadataCache`, `Webhooks` |
+| Activity | `Downloads`, `ReleaseBlocks`, `History` |
 | System | `AppSettings`, `SecuritySettings`, `ScheduledTasks`, `TaskRuns`, `HealthIssues`, `Backups` |
 
-Spiele referenzieren genau eine Plattform, einen frei wählbaren Root Folder und
-ein Qualitätsprofil derselben Plattform. Mehrere Profile pro Plattform sind möglich;
-Custom Formats bleiben global wiederverwendbar und ihre Scores profilspezifisch. Root Folders sind keine Plattform-Unterobjekte. Sie dürfen
-mehrere Plattformen enthalten; pro Plattform sind mehrere Roots möglich.
-Dateipfade sind relativ zum Root Folder des Spiels. `FileGroupId` gruppiert
-zusammengehörige ROMs, Deskriptoren, Tracks und Playlists. `ContentKind` trennt
-Base, Update und Dlc; `Role` trennt ROM, Descriptor, Track, Playlist, Directory
-und Support-Dateien. Revision, Disc-Nummer, Title-ID und Score bleiben pro Datei
-erhalten. Ordnerbasierte Spiele können durch eine Directory-Datei und ihre
-zugehörigen Dateien derselben Gruppe repräsentiert werden.
+A game references one platform, one root folder of your choice, and one quality
+profile for that platform. Platforms can have multiple profiles. Custom formats
+are reusable across profiles with profile-specific scores. A root folder can
+hold multiple platforms, and a platform can span several roots. File paths are
+relative to the game’s root folder. `FileGroupId` groups related ROMs, descriptors,
+tracks, and playlists. `ContentKind` distinguishes Base, Update, and Dlc. `Role`
+distinguishes ROM, Descriptor, Track, Playlist, Directory, and support files.
+Revision, disc number, title ID, and score remain attached to each file. A
+directory-based game can be represented by a Directory entry and its related
+files in the same group.
 
-`Game.Status` ist ein von den späteren Anwendungsfällen gepflegter Zustand;
-„Cutoff nicht erreicht“ und der Verifikationsfilter werden aus Profilen und
-aktiven Dateien abgeleitet. Es gibt keinen separat zu pflegenden Cutoff-Status.
-DAT-Dumps werden anhand ihrer Prüfsummen und Größe gesucht. CRC32 allein wird
-nicht als sicherer Identitätsnachweis behandelt. `DatRom.Status` kann z. B.
-`nodump` oder `baddump` aufnehmen; ein DAT-Treffer darf daher nicht automatisch
-mit einem Good Dump gleichgesetzt werden. Die Abgleichlogik folgt in Schritt 2.
+Use cases maintain `Game.Status`. Ludus derives the cutoff and verification
+filters from the profiles and active files, so cutoff status requires no
+separate state. DAT lookup uses checksums and size. CRC32 alone cannot establish
+identity. A DAT match can have a `DatRom.Status` such as `nodump` or `baddump`, so
+the status also determines whether it is a good dump. Step 2 added the matching
+logic.
 
-Root Folders, Plattformen, Profile und Download-Clients sind bei noch vorhandenen
-Referenzen gegen Löschung geschützt. Beim Entfernen einer DAT bleibt die lokale
-Datei erhalten; der DAT-Verweis wird NULL. History behält Titel und Event auch
-nach Entfernung eines Spiels. Ein aktiver/verfolgter Download verhindert das
-versehentliche Entfernen seines Spiels. Die späteren Lösch-Anwendungsfälle
-müssen den gewünschten Umgang mit diesen Beziehungen ausdrücklich festlegen.
+References protect root folders, platforms, profiles, and download clients from
+deletion while in use. Removing a DAT preserves the local file and sets its DAT
+reference to NULL. History retains the title and event after game removal. A
+tracked, active download prevents removal of its game. Deletion use cases must
+account for these relationships explicitly.
 
-SQLite erzwingt Fremdschlüssel, eindeutige Indizes und CHECK-Constraints u. a.
-für Hashlängen, Datei-Pfadtraversal, Cutoff, Intervalle, Singleton-Einstellungen,
-Kontozustand/-Credentials, Enum-Werte und die unveränderliche Client-Kategorie `ludus`.
-Listen sind JSON-Arrays mit Value Comparern für Änderungen innerhalb der Liste.
-UTC-Zeitpunkte werden als `DateTime` gespeichert und beim Lesen mit UTC-Kind
-versehen. Eine GUID als Concurrency Token schützt vor verlorenen Änderungen.
+SQLite enforces foreign keys, unique indexes, and CHECK constraints, including
+hash lengths, file path traversal, cutoff, intervals, singleton settings,
+account state and credentials, enum values, and the fixed client category
+`ludus`. Lists are JSON arrays with value comparers to track changes within a list.
+Timestamps are stored as `DateTime` and marked as UTC on read. A GUID concurrency
+token guards against lost updates.
 
-`ReleaseBlocks` unterscheidet temporäre Cooldowns mit Ablaufdatum von permanenten
-Sperren ohne Ablaufdatum. Ein Release-Fingerprint identifiziert dasselbe Release
-auch dann, wenn ein Indexer entfernt wird. Die Berechnung, sieben Tage Ablaufzeit
-und Ersatzsuche werden in Schritt 3 implementiert.
+`ReleaseBlocks` supports temporary cooldowns with expiration and permanent
+blocks without expiration. A release fingerprint identifies the same release
+even after the indexer is removed. Step 3 added fingerprint calculation, the
+seven-day cooldown, and replacement search.
 
-## Start, Migration und Seed
+<a name="start-migration-und-seed"></a>
 
-1. Absolute Verzeichnispfade auflösen und ausschließlich Config-Verzeichnisse anlegen.
-2. Exklusiven Prozess-Lock auf `/config/.ludus.lock` erwerben.
-3. Data Protection mit festem App-Namen `Ludus` und persistentem Keyring konfigurieren.
-4. SQLite mit Fremdschlüsseln und 30 Sekunden Busy-/Command-Timeout öffnen.
-5. `PRAGMA journal_mode=WAL` aktivieren und Ergebnis prüfen.
-6. Die eingecheckte EF-Migration mit `MigrateAsync` anwenden.
-7. Erstinstallation in einer Transaktion initialisieren; danach HTTP bereitstellen.
+## Startup, migrations, and seed data
 
-Es wird kein `EnsureCreated` verwendet. Ein zweiter Prozess auf demselben
-Config-Verzeichnis wird abgewiesen. Das Startlimit beträgt zwei Minuten; ein
-fehlgeschlagener Start liefert keinen gesunden Healthcheck. `/config` muss auf
-einem lokalen Dateisystem liegen, das SQLite-Dateisperren und WAL unterstützt,
-nicht auf einer SMB-/NFS-Freigabe. Datenbank und Keyring sind eine gemeinsam zu
-sichernde Einheit. Ohne Keyring können gespeicherte Secrets nicht entschlüsselt
-werden; der Start bricht dann ab, statt unbemerkt Credentials zu ersetzen.
+1. Resolve absolute directory paths and create the configuration directories only.
+2. Acquire an exclusive process lock on `/config/.ludus.lock`.
+3. Configure Data Protection with a persistent key ring and the fixed application name `Ludus`.
+4. Open SQLite with foreign keys and a 30-second busy and command timeout.
+5. Enable `PRAGMA journal_mode=WAL` and verify the result.
+6. Apply the checked-in EF migration with `MigrateAsync`.
+7. Initialize a first install in one transaction, then start serving HTTP.
 
-Der Seed enthält 22 Plattformen mit Endungen, Farben und passenden
-Standardkategorien, einen Root `ROMs`, sechs Custom Formats, ein Profil
-`Europe preferred` für die erste Plattform, zwei deaktivierte Metadatenprovider und sechs Task-Typen.
-Er legt keine fiktiven Spiele, Downloads oder Zugangsdaten an. Provider-System-IDs
-sind konfigurierbar und bleiben bis zur Provider-Konfiguration ungesetzt.
-Roots werden registriert, aber nicht auf dem Dateisystem erzeugt.
+Startup applies migrations directly without `EnsureCreated`. A second process
+cannot use the same configuration directory. The startup limit is two minutes,
+and a failed startup cannot pass the health check. Keep `/config` on a local
+filesystem that supports SQLite locking and WAL. Back up the database and key
+ring together. If the key ring cannot decrypt saved secrets, startup stops and
+preserves the credentials.
 
-Das Standardprofil bewertet Europe mit +100, USA mit +80, CHD mit +50 und
-Beta/Demo/Proto jeweils mit −10000; Mindestscore 0, Cutoff 100, Upgrades erlaubt.
-Diese Werte sind editierbar. Bestehende Einstellungen und gelöschte Seed-Einträge
-werden bei Neustarts nicht überschrieben oder wieder angelegt. Neue
-Katalogänderungen benötigen später eine bewusste Datenmigration.
+Seed data includes 22 platforms with extensions, colors, and standard
+categories, one `ROMs` root, six custom formats, a `Europe preferred` profile
+for the first platform, two disabled metadata providers, and six task types.
+Games, downloads, and credentials start empty. Provider system IDs remain unset
+until configured. Seeded roots are database registrations only.
 
-## Sicherheitsbasis und spätere Schnittstellen
+The default profile gives Europe +100, USA +80, CHD +50, and Beta, Demo, and Proto
+−10000 each. The minimum score is 0, the cutoff is 100, and upgrades are allowed.
+These values are editable. On restart, Ludus respects existing settings and
+seed entries you deleted. Changes to the built-in catalog require a deliberate
+data migration.
 
-`ProtectedSecret` und `ISecretProtector` trennen Klartext von gespeicherten
-Credentials. Die Felder für IGDB/ScreenScraper, Indexer, Clients, Webhooks und
-Download-Quell-URLs speichern Data-Protection-Ciphertext. Webhook-URLs werden
-vollständig verschlüsselt, da ihr Pfad ein Zugriffstoken enthalten kann.
-HTTP-Basisadressen für Indexer/Clients dürfen weder Userinfo noch Query-String
-enthalten; API-Keys gehören in separate Secret-Felder. Passwörter für Forms-Auth
-und HTTP Basic werden als gemeinsamer Passwort-Hash modelliert, nicht als entschlüsselbares Secret.
+<a name="sicherheitsbasis-und-spätere-schnittstellen"></a>
 
-Ein kryptografisch zufälliger API-Key mit 256 Bit Entropie wird beim ersten Start
-erzeugt und verschlüsselt gespeichert. Er wird weder geloggt noch vom Status-
-Endpoint ausgegeben. Die Authentifizierung und sichere Anzeige/Rotation des Keys
-sind Bestandteil von Schritt 4. Es gibt derzeit keine ungeschützte CRUD-API.
-Konfigurierte Proxy-Netze umgehen zukünftig keine Authentifizierung. Forwarded
-Headers sind zunächst deaktiviert; die Liste startet nur mit Loopback.
+## Security foundation and later interfaces
 
-Data Protection verschlüsselt die Secrets in SQLite, nicht automatisch den
-Keyring selbst. Der Keyring ist über Unix-Modus 0700 und die Config-Zugriffsrechte
-geschützt. Auf Windows gelten die ACLs des gewählten Config-Verzeichnisses.
-Keyring, Datenbank, Credentials und vollständige Backup-Archive dürfen nicht in
-den späteren Diagnostics-Export gelangen.
+`ProtectedSecret` and `ISecretProtector` separate plaintext from stored
+credentials. IGDB and ScreenScraper credentials, indexer and client secrets,
+webhooks, and download source URLs are stored as Data Protection ciphertext.
+Ludus encrypts entire webhook URLs because their paths can contain access tokens.
+Indexer and client HTTP base URLs must omit userinfo and query strings. API keys
+go in separate secret fields. Forms and HTTP Basic share a one-way password hash.
 
-Der einzige anonyme Systemzustand ist `GET /api/v1/system/status`, ohne Credentials
-exakt `{"status":"ok"}` und `Cache-Control: no-store`. Setup-, Login-, CSRF- und
-signierte Medienrouten besitzen eng begrenzte anonyme Aufgaben. Nicht implementierte
-API-Routen liefern 404, auch wenn der SPA-Fallback aktiv ist. Nur
-`wwwroot` wird statisch ausgeliefert; `/config`, `/downloads` und `/roms` nicht.
-Die Produktionspipeline kopiert Frontend-Assets vor `dotnet publish` in
-`wwwroot`. Die API und die Assets teilen denselben Origin.
+On first startup, Ludus generates a cryptographically random API key with 256
+bits of entropy and stores it encrypted. Logs and the status endpoint exclude
+the key. Step 4 added API authentication and secure key display and rotation.
+Trusted proxies still require authentication on protected routes. Forwarded
+headers start disabled, and only loopback is trusted initially.
 
-Logs rotieren größenbasiert: `ludus.txt` mit 10 MiB / 10 Dateien und
-`ludus.debug.txt` mit 20 MiB / 5 Dateien. EF Sensitive-Data-Logging und
-HTTP-Request-Logging sind nicht aktiviert. Der Diagnose-Export bereinigt Secrets,
-Credential-Parameter, URLs und lokale Basispfade.
+Data Protection encrypts SQLite secrets. Unix mode `0700` and configuration
+directory permissions protect the key ring itself. Windows uses the ACLs of the
+selected configuration directory. Diagnostic exports exclude the key ring,
+database, credentials, and full backup archives.
 
-## Lokal bauen und prüfen
+`GET /api/v1/system/status` returns exactly `{"status":"ok"}` with
+`Cache-Control: no-store` to unauthenticated callers. Setup, login, CSRF, and
+signed media each have narrowly scoped anonymous routes. Unimplemented API
+routes return 404 even with SPA fallback enabled. Static serving is limited to
+`wwwroot`. The production pipeline copies frontend assets there before
+`dotnet publish` so the API and assets share an origin.
 
-Benötigt werden .NET 10 SDK und Node >= 22.12. Die Paketversionen sind zentral
-festgelegt; NuGet- und npm-Lockfiles werden eingecheckt.
+Logs rotate by size. `ludus.txt` keeps ten 10 MiB files, and `ludus.debug.txt` keeps
+five 20 MiB files. EF sensitive data and HTTP request logging are off. Diagnostic
+exports redact secrets, credential parameters, URLs, and local base paths.
+
+<a name="lokal-bauen-und-prüfen"></a>
+
+## Build and verification
+
+Install the .NET 10 SDK and Node.js 22.12 or later. Package versions are defined
+centrally, and the NuGet and npm lockfiles are checked in.
 
 ```powershell
 dotnet tool restore
@@ -221,30 +217,31 @@ npm --prefix frontend run build
 dotnet run --project src/Ludus.Api --no-launch-profile --urls http://127.0.0.1:8080
 ```
 
-Unter Windows werden ohne Konfiguration `.local/config`, `.local/downloads`
-und `.local/roms` relativ zum Prozess-Arbeitsverzeichnis verwendet. Unter Linux
-sind die Defaults `/config`, `/downloads`, `/roms`. Explizit setzen lässt sich
-dies mit `Ludus__ConfigDirectory`, `Ludus__DownloadDirectory` und
-`Ludus__RomDirectory`; jeweils absolute Pfade verwenden.
-Für die lokale Statusseite in einer zweiten Konsole `npm --prefix frontend run dev`
-starten; Vite leitet `/api` an Port 8080 weiter.
+Without additional configuration, Windows uses `.local/config`,
+`.local/downloads`, and `.local/roms` relative to the process working directory.
+Linux uses `/config`, `/downloads`, and `/roms`. To override them, set absolute paths
+in `Ludus__ConfigDirectory`, `Ludus__DownloadDirectory`, and `Ludus__RomDirectory`.
+For local frontend development, run `npm --prefix frontend run dev` in a second
+terminal. Vite proxies `/api` to port 8080.
 
-Eine neue Datenbankmigration wird aus dem Workspace angelegt mit:
+Create a new database migration from the workspace with the following command.
 
 ```powershell
 dotnet tool run dotnet-ef migrations add ChangeName --project src/Ludus.Infrastructure --startup-project src/Ludus.Api --output-dir Persistence/Migrations
 ```
 
-Die Design-Time-Factory startet keine API und verwendet eine vom produktiven
-Config-Verzeichnis getrennte Verbindung. Beim Generieren einer Migration wird
-keine Datenbank angelegt. Generierte Migrationen vor Verwendung prüfen.
+The design-time factory uses a connection separate from production and creates
+neither an API host nor a database when generating a migration. Review generated
+migrations before applying them.
 
-## Containerbetrieb dieses Schritts
+<a name="containerbetrieb-dieses-schritts"></a>
 
-Vor dem Start `.env.example` nach `.env` kopieren und alle Bind-Mount-Quellen auf
-dem Host anlegen. Compose erzeugt sie absichtlich nicht als root. Download- und
-ROM-Verzeichnisse müssen bereits für PUID/PGID zugänglich sein. Für die
-unveränderten Beispielwerte auf einem Linux-Host:
+## Container deployment at this stage
+
+Copy `.env.example` to `.env` and create the bind mount source directories on the
+host before starting. Compose expects existing source directories. Make the
+download and ROM directories accessible to PUID and PGID. With the default
+example values on a Linux host, run the following commands.
 
 ```bash
 mkdir -p data/config data/downloads data/roms
@@ -254,22 +251,22 @@ docker compose up -d --build
 curl --fail http://127.0.0.1:8080/api/v1/system/status
 ```
 
-Die hier verwendeten IDs 1000:1000 müssen zur Host-Konfiguration passen.
-Der Entrypoint startet als root, validiert PUID/PGID und UMASK, korrigiert nur
-`/config` und wechselt dann mit `setpriv` dauerhaft zur unprivilegierten UID/GID.
-Der Besitzwechsel folgt keinen Symlinks und überschreitet keine Mount-Grenzen.
-Die Anwendung erhält keine Linux-Capabilities. `/downloads` und `/roms` werden
-weder angelegt noch rekursiv umgeschrieben. Ein expliziter Non-root-Containerstart
-funktioniert mit bereits passenden Config-Rechten und identischen PUID/PGID.
+The example IDs 1000:1000 must match the host setup. The entrypoint starts as
+root, validates PUID, PGID, and UMASK, fixes ownership only under `/config`, and
+uses `setpriv` to switch permanently to the unprivileged UID and GID.
+Ownership changes skip symlinks and other mounts. The application receives
+no Linux capabilities. The entrypoint leaves `/downloads` and `/roms` as supplied
+by the host. You can start the container explicitly as non-root when
+configuration permissions are already correct and PUID and PGID match.
 
-Compose bindet Port 8080 standardmäßig nur an Loopback. Der Container besitzt
-einen öffentlichen, credentialfreien Healthcheck mit zwei Minuten Startfrist.
-Das Root-Dateisystem ist read-only; `/tmp` ist ein begrenztes tmpfs.
+Compose binds port 8080 to loopback by default. The container has a public
+health check that requires no credentials and gives startup two minutes. The
+root filesystem is read-only, with a limited tmpfs at `/tmp`.
 
-**Hardlinks:** Zwei getrennte Bind-Mounts `/downloads` und `/roms` können trotz
-gemeinsamer Host-Platte Hardlinks und atomare Renames verhindern. Dafür liegt
-eine zusätzliche Compose-Datei mit einem gemeinsamen `/data`-Mount bei. Sie
-benötigt Docker Compose >= 2.24.4 wegen `!override`:
+Separate `/downloads` and `/roms` bind mounts can prevent hardlinks and atomic
+renames even when the directories are on the same host disk. The Compose
+override mounts a shared `/data` directory and requires Docker Compose 2.24.4
+or later for `!override`.
 
 ```bash
 mkdir -p data/config data/media/downloads data/media/roms
@@ -277,18 +274,20 @@ docker compose -f docker-compose.yml -f docker-compose.hardlinks.yml config
 docker compose -f docker-compose.yml -f docker-compose.hardlinks.yml up -d --build
 ```
 
-Hier lauten die Pfade `/data/downloads` und `/data/roms`; der erste Root wird
-entsprechend angelegt. Das ersetzt die Mountliste, statt zusätzliche widersprüchliche
-Mounts zu ergänzen. Auch die Download-Clients sollten dieselben Pfade sehen.
-Ein Wechsel bei existierender Datenbank verschiebt keine Dateien und ändert
-keine bestehenden Roots. Der spätere Importer muss weiterhin EXDEV/fehlende
-Hardlink-Unterstützung behandeln und bei Torrents die Seed-Quelle erhalten.
+The paths become `/data/downloads` and `/data/roms`. A fresh instance seeds its
+first root accordingly. The override replaces the entire mount list. Download
+clients should see the same paths. If you switch an existing database, move
+files and update existing roots separately. The importer added in Step 3 must
+handle EXDEV and filesystems without hardlink support while preserving the
+seeding source for torrents.
 
-## Referenzen
+<a name="referenzen"></a>
 
-- [Servarr Docker Guide](https://wiki.servarr.com/docker-guide), insbesondere gemeinsamer Mount, UID/GID und UMASK; [lesbare Quelldatei](https://raw.githubusercontent.com/Servarr/Wiki/master/docker-guide.md).
-- [Prowlarr Standardkategorien](https://github.com/Prowlarr/Prowlarr/blob/develop/src/NzbDrone.Core/Indexers/NewznabStandardCategory.cs): 1010 ist NDS, 1020 PSP, 1030 Wii, 1060 WiiWare, 1080 PS3; keine erfundenen SNES-/Switch-Unterkategorien.
-- [.NET 10](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10/overview).
-- [EF-Migrationen](https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/applying).
-- [SQLite-Einschränkungen](https://learn.microsoft.com/en-us/ef/core/providers/sqlite/limitations).
-- [Data-Protection-Konfiguration](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-10.0).
+## References
+
+- Shared mounts, UID and GID, and UMASK. [Servarr Docker Guide](https://wiki.servarr.com/docker-guide) · [Guide source](https://raw.githubusercontent.com/Servarr/Wiki/master/docker-guide.md)
+- Standard categories include 1010 for NDS, 1020 for PSP, 1030 for Wii, 1060 for WiiWare, and 1080 for PS3. Do not assume dedicated categories for SNES or Switch. [Prowlarr standard categories](https://github.com/Prowlarr/Prowlarr/blob/develop/src/NzbDrone.Core/Indexers/NewznabStandardCategory.cs)
+- [.NET 10 overview](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10/overview)
+- [Applying EF migrations](https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/applying)
+- [SQLite provider limitations](https://learn.microsoft.com/en-us/ef/core/providers/sqlite/limitations)
+- [Data Protection configuration](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-10.0)

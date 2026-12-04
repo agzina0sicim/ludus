@@ -1,35 +1,41 @@
-# Schritt 6 – Proxmox-LXC und Betriebsdokumentation
+<a name="schritt-6--proxmox-lxc-und-betriebsdokumentation"></a>
 
-`install-lxc.sh` installiert oder aktualisiert Ludus innerhalb eines bootfähigen Debian-12-/13-LXC mit systemd. Der Installer unterstützt amd64/arm64, lädt .NET 10 aus dem Microsoft-Paketfeed und prüft das offizielle Node-24-Archiv anhand seiner SHA256-Liste. Builds laufen unter `ludus-build`, der spätere Dienst unter `ludus`.
+# Step 6 — Proxmox LXC and operations
 
-## Installation und Updates
+`install-lxc.sh` installs or updates Ludus inside a bootable Debian 12 or 13 LXC container with systemd. The installer supports amd64 and arm64. It downloads .NET 10 from Microsoft's package feed and verifies the official Node.js 24 archive against its SHA256 checksums. Builds run as `ludus-build`, and the service runs as `ludus`.
 
-- Eine bestehende Benutzer-ID wird nicht umnummeriert. Der Dienst kann eine vorhandene Mediengruppe verwenden.
-- Nur der Konfigurationsbaum erhält rekursive Eigentümeränderungen. Bestehende Download- und ROM-Verzeichnisse werden auf Zugänglichkeit geprüft.
-- Mit `--media-dir /data` liegen Downloads und ROMs unter einer gemeinsamen systemd-Schreibfreigabe. Separate schreibbare Bind Mounts könnten Hardlinks trotz gleicher Host-Platte verhindern.
-- UID/GID und Speicherpfade werden in einer root-eigenen Datei mit Modus `0600` gespeichert und bei Updates übernommen. Die Datei wird als Schlüssel/Wert-Liste gelesen, niemals als Shellcode ausgeführt.
-- Ein exklusives `flock` serialisiert Installationen. Ein neues Release wird vor dem Stoppen des Dienstes vollständig gebaut.
-- Vor dem Wechsel einer vorhandenen Installation wird die gestoppte Konfiguration ohne Logs und Anwendungsbackups archiviert. Keyring, SQLite-WAL-Dateien und Import-Journale bleiben zusammen.
-- Der Release-Symlink wird atomar ausgetauscht. Danach werden Dienststatus und der anonyme API-Healthcheck geprüft.
-- Bei Fehlern vor der Aktivierung wird ein zuvor laufender Dienst wieder gestartet. Nach Beginn der Aktivierung bleibt der Dienst bei einem Fehler gestoppt; ein möglicherweise migrierter Datenbestand wird nicht automatisch mit einem älteren Release geöffnet.
-- `Restart=always` ermöglicht auch den Neustart nach einem kontrollierten Restore-Exit. systemd begrenzt Schreibzugriff und Capabilities; individuelle Erweiterungen erfolgen über Drop-ins.
+<a name="installation-und-updates"></a>
 
-Das [Betriebshandbuch](operations.md) beschreibt Docker Compose, Proxmox-UID-Mapping und Bind Mounts, Ersteinrichtung, Integrationen, Hardlinks, Reverse Proxy, Backups, Updates und Fehlerdiagnose.
+## Installation and updates
 
-## Prüfung vom 27.11.2026
+- The installer preserves existing user IDs. The service can use an existing media group.
+- The installer changes ownership recursively only within the configuration tree and checks access to existing download and ROM directories.
+- With `--media-dir /data`, downloads and ROMs share one writable systemd path. Separate writable bind mounts can prevent hardlinks even on the same host disk.
+- UID, GID, and storage paths are saved in a root-owned file with mode `0600` and reused on updates. The installer reads the file as key-value data.
+- An exclusive `flock` serializes installations. The installer finishes building the new release before stopping the service.
+- Before switching an existing installation, the installer stops Ludus and archives its configuration, excluding logs and application backups. The keyring, SQLite WAL files, and import journals stay together.
+- The installer switches the release symlink atomically, then checks the service status and anonymous API health endpoint.
+- If an update fails before activation, the installer restarts the previous service if it was running. If an error occurs after activation starts, the service stays stopped. Verify schema compatibility before reopening a potentially migrated database with an older release.
+- `Restart=always` restarts the service after a controlled exit for restore. Systemd limits write access and capabilities. Use drop-ins for local extensions.
 
-| Prüfung | Ergebnis |
+The [operations guide](operations.md) covers Docker Compose, Proxmox UID mapping and bind mounts, initial setup, integrations, hardlinks, reverse proxies, backups, updates, and troubleshooting.
+
+<a name="prüfung-vom-27112026"></a>
+
+## Verification on November 27, 2026
+
+| Check | Result |
 | --- | --- |
-| .NET Release-Build | Erfolgreich, keine Warnungen oder Fehler |
-| Backend-Tests | 146 bestanden |
-| TypeScript-/Vite-Produktionsbuild | Erfolgreich |
-| Frontend-Tests | 12 bestanden |
-| Browser-Abläufe | 8 bestanden |
-| EF-Modell gegen letzte Migration | Keine ausstehenden Änderungen |
-| Bash-Syntax und Installer-Hilfe | Erfolgreich |
-| Installer-Tests | 56 Prüfungen bestanden |
-| ShellCheck 0.11.0 | Keine Befunde |
+| .NET release build | Passed with zero warnings and errors |
+| Backend tests | 146 passed |
+| TypeScript and Vite production build | Passed |
+| Frontend tests | 12 passed |
+| Browser workflows | 8 passed |
+| EF model compared with the latest migration | Up to date |
+| Bash syntax and installer help | Passed |
+| Installer tests | 56 passed |
+| ShellCheck 0.11.0 | Clean |
 
-Die Installer-Tests prüfen Eingabegrenzen, Pfadüberlappungen, persistierte Optionen, Shell-Injection-Abwehr und die erzeugte Dienstkonfiguration. Aktivierungstests ersetzen Hostbefehle und prüfen erfolgreichen Start, belegten Port, fehlgeschlagenen Healthcheck sowie Fehler bei Unit-Prüfung und Dienstaktivierung. Sie installieren keine Pakete und verändern weder `/etc` noch `/opt`.
+Installer tests check input limits, overlapping paths, persisted options, protection against shell injection, and the generated service configuration. Activation tests use substitutes for host commands to cover successful startup, ports already in use, failed health checks, and errors during unit validation or service activation. They leave installed packages, `/etc`, and `/opt` untouched.
 
-Die Shellprüfungen liefen unter GNU Bash in der Windows-Entwicklungsumgebung. Ein tatsächlicher Linux-/Proxmox-Installationslauf, eine echte systemd-Unit-Aktivierung und ein Docker-Image-Build wurden hier nicht durchgeführt. Die acht Browser-Abläufe wurden gegen eine isolierte Produktionsinstanz mit eigener temporärer Konfiguration und Bibliothek ausgeführt. Externe Clients, Provider und Benachrichtigungsdienste benötigen eine separate Prüfung mit den jeweiligen Zugangsdaten.
+The shell checks ran in GNU Bash on Windows. A live Linux or Proxmox installation, native systemd activation, and a Docker image build remained outside this verification run. The eight browser workflows ran against an isolated production instance with its own temporary configuration and library. Test external clients, providers, and notification services separately with their respective credentials.

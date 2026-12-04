@@ -1,141 +1,76 @@
-# Schritt 2 – Releases, DAT-Verifikation, Scoring und Indexer
+<a name="schritt-2--releases-dat-verifikation-scoring-und-indexer"></a>
 
-Die Komponenten sind über `AddInfrastructure` registriert. Sie benötigen keine
-neuen NuGet-Pakete und ändern das Datenbankschema nicht. Controller, periodische
-RSS-Worker und Download-Auslösung folgen entsprechend der vorgegebenen Reihenfolge
-in den Schritten 3 und 4.
+# Step 2 — Releases, DAT verification, scoring, and indexers
 
-## Einstiegspunkte
+This document describes the Step 2 implementation. `AddInfrastructure` registers the components using the existing NuGet dependencies and database schema. Steps 3 and 4 cover controllers, periodic RSS workers, and download submission.
 
-| Komponente | Datei / Vertrag | Aufgabe |
+<a name="einstiegspunkte"></a>
+
+## Entry points
+
+| Component | File or contract | Responsibility |
 |---|---|---|
-| Release-Parser | `Ludus.Application/Releases/ReleaseParser.cs` | Titel, Regionen, Sprachen, Revision, Disc, Status, Seriennummer und Switch-Identität |
-| Custom Formats | `Ludus.Application/Profiles/CustomFormatEvaluator.cs` | All/Any, Pflichtbedingungen, Negation, Regex und numerischer Versionsvergleich |
-| Score und Entscheidung | `Ludus.Application/Profiles/ReleaseScoringEngine.cs` | Score-Beiträge, Cutoff, Bestand, Sperren und zweisprachige Ablehnungsgründe |
-| DAT-Leser | `Ludus.Infrastructure/Verification/LogiqxDatReader.cs` | Streaming-Leser für Logiqx-ROM-Daten |
-| DAT-Import | `IDatImporter` | Plattformgebundener, transaktionaler und anhand SHA-256 idempotenter Import |
-| Datei-Hashes | `IFileHasher` | CRC32/IEEE, MD5 und SHA1 in einem sequenziellen Durchlauf |
-| DAT-Abgleich | `IDatVerifier` | Plattform- und statusbewusste Prüfung aller vorhandenen Prüfsummen |
-| Indexer-Transport | `IIndexerClient` / `TorznabClient` | Capabilities, Suche, RSS, begrenzte Antworten und sichere Fehler |
-| Interaktive Suche | `IInteractiveSearch` | Suche über aktive Indexer, Pagination, Scoring und vollständige Trefferliste |
+| Release parser | `Ludus.Application/Releases/ReleaseParser.cs` | Title, regions, languages, revision, disc, status, serial number, and Switch identity |
+| Custom formats | `Ludus.Application/Profiles/CustomFormatEvaluator.cs` | All/Any, required conditions, negation, regular expressions, and numeric version comparison |
+| Scoring and decisions | `Ludus.Application/Profiles/ReleaseScoringEngine.cs` | Score contributions, cutoff, existing files, blocks, and rejection reasons |
+| DAT reader | `Ludus.Infrastructure/Verification/LogiqxDatReader.cs` | Streaming reader for Logiqx ROM records |
+| DAT import | `IDatImporter` | Transactional import per platform, deduplicated by SHA-256 |
+| File hashes | `IFileHasher` | CRC32/IEEE, MD5, and SHA1 in one sequential pass |
+| DAT matching | `IDatVerifier` | All available checksums, scoped by platform and dump status |
+| Indexer transport | `IIndexerClient` / `TorznabClient` | Capabilities, search, RSS, bounded responses, and sanitized errors |
+| Interactive search | `IInteractiveSearch` | Search enabled indexers, paginate, score, and return the full result list |
 
-Die Application-Schicht bleibt frei von EF- und HTTP-Abhängigkeiten. DAT-Import,
-Verifikation und interaktive Suche verwenden eigene DbContext-Instanzen über
-eine scoped Factory. Ein Import leert dadurch nicht den Change Tracker eines
-anderen Anwendungsfalls.
+The application layer is independent of EF and HTTP. DAT import, verification, and interactive search use separate DbContext instances from a scoped factory. Clearing the change tracker during import affects only that import.
 
-## Parsing und Identität
+<a name="parsing-und-identität"></a>
 
-Der Parser entfernt bekannte Metadaten-Tags und PlayStation-Serials aus dem
-Suchnamen, lässt aber unbekannte Titelzusätze wie `(Special Edition)` stehen.
-Seriennummern wie `SLUS_123.45`, `CUSA12345` und `PPSA-12345` werden normalisiert.
-Regionen und Sprachen können mehrere Werte enthalten. `[!]` wird ausdrücklich
-nur als Namens-Tag gespeichert; eine DAT-Verifikation wird daraus nicht abgeleitet.
-Auch nummerierte Beta-/Demo-Tags, Übersetzungen, Hacks und Disc-Angaben werden erkannt.
-Nachgestellte Artikel werden für den Titelvergleich normalisiert, Fortsetzungsnummern
-bleiben erhalten. Identitäten haben beim Spielvergleich Vorrang vor Titeln.
+## Parsing and identity
 
-Switch-IDs werden als 64-Bit-Werte im Application-Bereich ausgewertet. Innerhalb
-des durch `0x1FFF` begrenzten Blocks sind `0x0000` die Basis, `0x0800` das Update
-und Werte oberhalb `0x1000` DLCs. `id & ~0x1FFF` liefert die Basis-ID.
-Dadurch wird eine DLC-ID mit den letzten drei Ziffern `800` nicht versehentlich
-als Spiel-Update behandelt. Programm-Unter-IDs und die reine DLC-Basisadresse
-werden nicht als eigenständiger DLC interpretiert. Widersprüchliche Tags und
-mehrere unterschiedliche Title-IDs erzeugen Ablehnungsgründe.
+The parser removes known metadata tags and PlayStation serials from the search title and preserves unfamiliar title qualifiers such as `(Special Edition)`. It normalizes serials such as `SLUS_123.45`, `CUSA12345`, and `PPSA-12345`. Regions and languages can contain multiple values. `[!]` is a filename tag. DAT verification comes from matching checksums. The parser also recognizes numbered beta and demo tags, translations, hacks, and disc numbers. Title comparisons normalize trailing articles and preserve sequel numbers. Stable identities take precedence over titles when matching games.
 
-Dies ist die Identifikation aus Release-Namen. Sie ersetzt keine Untersuchung
-der tatsächlichen Container-Inhalte. Die Zuordnung verwendet keine Entschlüsselung
-und lädt keine Schlüssel oder ROMs herunter.
+The parser treats Switch IDs as 64-bit values in the application range. Within a block bounded by `0x1FFF`, `0x0000` identifies the base game, `0x0800` the update, and values above `0x1000` DLC. `id & ~0x1FFF` returns the base ID. This handles DLC IDs ending in `800` correctly. Program sub-IDs and the DLC base address alone are excluded from standalone DLC matches. Conflicting tags or multiple distinct title IDs produce rejection reasons.
 
-## DAT-Import und Abgleich
+This stage identifies releases from their names. Content inspection is separate. Name matching needs only the supplied release metadata.
 
-Der Import akzeptiert `<game>` und `<machine>` sowie ROM-Daten mit `crc`, `md5`,
-`sha1`, Größe, Name, Status und Merge-Verweis. Header-Name, Beschreibung, Version
-und Autor werden übernommen. SHA-256 des Uploads verhindert doppelte Importe
-derselben Datei auf derselben Plattform. Ein neuer Katalog ersetzt ältere Kataloge
-nicht automatisch; `DatFile.Enabled` steuert ihre Teilnahme am Abgleich.
+<a name="dat-import-und-abgleich"></a>
 
-Der Upload wird in einer automatisch entfernten temporären Datei unter Config
-gepuffert. Grenzen: 128 MiB, 250.000 Spiele, eine Million ROM-Einträge. Der
-XML-Leser arbeitet spielweise; der Import schreibt alle 100 Spiele innerhalb
-einer gemeinsamen Transaktion. Ein Fehler am Dateiende rollt auch vorherige
-Batches zurück. Externe DTD-Deklarationen werden ignoriert, kein XML-Resolver
-ist aktiv. Benutzerdefinierte Entity-Referenzen werden nicht expandiert.
+## DAT import and matching
 
-Eine rohe ROM-Datei wird nur dann `VerifiedGoodDump`, wenn alle im passenden
-DAT-Eintrag vorhandenen Hashes und eine vorhandene Größe übereinstimmen, mindestens
-MD5 oder SHA1 vorliegt und der Dump-Status gut ist. Alle passenden kanonischen
-Namen werden zurückgegeben; bei mehreren Treffern wird nicht willkürlich einer
-ausgewählt. CRC32 allein bleibt unbestätigt. Ein bekannter Bad Dump oder ein
-widersprüchlicher Hash wird `Modified`, ein unbekannter Dump `Unverified`.
-Ein erwarteter kanonischer Name kann zusätzlich helfen, modifizierte ROMs zu erkennen.
-Deaktivierte DATs und andere Plattformen sind vom Abgleich ausgeschlossen.
+The importer accepts `<game>` and `<machine>` records and ROM entries with `crc`, `md5`, `sha1`, size, name, status, and merge references. It preserves the header name, description, version, and author. The upload's SHA-256 identifies duplicate imports for the same platform. `DatFile.Enabled` determines which imported catalogs participate in matching.
 
-Die Hashes beziehen sich auf die gelesenen Datei-Bytes. Ein ZIP-Archiv oder ein
-CHD-Container wird damit nicht automatisch gegen den Hash seiner entpackten
-Nutzdaten verifiziert. Logiqx-`<disk>`-Einträge sind deshalb ausdrücklich abgelehnt:
-deren logische Disk-Hashes dürfen nicht mit physischen Datei-Hashes verwechselt
-werden. Der unterstützte Importumfang sind die verlangten ROM-Einträge aus
-No-Intro-/Redump-Katalogen, einschließlich Mehrdatei-ROM-Sets.
+Uploads are spooled to an automatically removed temporary file in the configuration directory. The limits are 128 MiB, 250,000 games, and one million ROM entries. The XML reader processes one game at a time. The importer writes batches of 100 games inside one transaction, so an error at the end rolls back earlier batches. The reader ignores external DTD declarations and disables XML resolution and custom entity expansion.
 
-## Score, Cutoff und Ablehnungen
+A raw ROM is `VerifiedGoodDump` when every available DAT checksum and the declared size match, the catalog supplies MD5 or SHA1, and the dump status is good. Results include all matching canonical names. CRC32 alone leaves a file unverified. Known bad dumps and conflicting checksums are `Modified`. Unknown dumps are `Unverified`. An expected canonical name can help detect a modified ROM. Matching considers enabled DATs for the selected platform.
 
-Jeder Treffer enthält Score, einzelne Custom-Format-Beiträge und strukturierte
-Gründe mit stabilem Code und englischem Text. Die Engine prüft
-Regionen, Beta/Demo/Proto, Plattform-Endung, Mindestscore, Update-/DLC-Freigaben,
-Identität, Cooldowns und permanente Sperren. Automatische Auswertung berücksichtigt
-Monitoring; eine manuelle Suche bleibt auch bei unüberwachten Spielen möglich.
+At Step 2, the verifier hashed the file bytes. Payloads inside ZIP or CHD containers required a separate check, and the importer rejected Logiqx `<disk>` records whose hashes represented logical disks. The supported catalogs at this stage supplied No-Intro or Redump ROM entries, including multi-file ROM sets. The [current README](../README.md#overview) describes the newer archive and disc verification paths.
 
-Bestand unterhalb des Cutoffs darf nur bei aktivierten Upgrades durch einen
-höheren Score ersetzt werden. Fehlende Dateien blockieren keinen Ersatz.
-Die Prüfung trennt Basis, Updates, einzelne DLC-IDs und Disc-Nummern. Ein
-Basisspiel am Cutoff blockiert weder neuen DLC noch eine andere fehlende Disc.
-Für die Bestandsbewertung wird der gespeicherte Datei-Score verwendet.
+<a name="score-cutoff-und-ablehnungen"></a>
 
-Custom-Format-Regeln unterstützen All/Any, Required und Negate. Numerische
-Revisionen werden komponentenweise verglichen: 1.10 ist größer als 1.2.
-Regex-Regeln haben eine Laufzeitgrenze von 50 ms. Ungültige oder zu langsame
-Regeln führen zu einer sichtbaren Ablehnung statt zu einem stillschweigend
-positiven Ergebnis. Überlaufende Scores werden ebenfalls abgelehnt.
+## Scoring, cutoff, and rejections
+
+Each result includes its score, individual custom format contributions, and structured reasons with stable codes and English text. The engine considers regions, beta/demo/prototype flags, platform extensions, minimum score, update and DLC settings, identity, cooldowns, and permanent blocks. Automatic decisions respect monitoring. Interactive search is available for unmonitored games.
+
+An existing release below the cutoff is eligible for replacement when upgrades are enabled and the incoming score is higher. Missing files are eligible for replacement. The engine matches base games, updates, individual DLC IDs, and disc numbers separately. A base game at the cutoff can still receive new DLC or a different missing disc. The engine uses the stored file score for comparisons.
+
+Custom formats support All/Any, Required, and Negate. Numeric revisions are compared component by component, so 1.10 sorts above 1.2. Regular expressions have a 50 ms time limit. Invalid or slow rules and arithmetic overflow produce visible rejections.
 
 ## Torznab/Newznab
 
-Der Client unterstützt Prowlarr-Endpunkte und Jackett-Pfade, Query-Encoding,
-`caps`, Suchtext, Kategorien, Offset und Limit. RSS verwendet standardkonform
-`t=search` ohne `q`. Vor RSS und vor der interaktiven Suche werden Capabilities
-abgefragt; deren Limits werden berücksichtigt. Beide Attribut-Namespaces,
-mehrfach vorkommende Kategorien, Enclosure-Links, Magnet-Links, Größe, Seeder,
-Peers und Veröffentlichungszeit werden gelesen.
+The client supports Prowlarr endpoints and Jackett paths, query encoding, `caps`, search text, categories, offset, and limit. RSS uses `t=search` without `q`. Capabilities are fetched before RSS and interactive search, and the client respects advertised limits. It reads both attribute namespaces, multiple category attributes, enclosure and magnet links, size, seeders, peers, and publication time.
 
-Die interaktive Suche fragt alle dafür aktivierten Indexer ab. Fehlgeschlagene
-Indexer liefern eigene Fehler; erfolgreiche Teilresultate bleiben sichtbar.
-Pro Indexer werden höchstens 20 Seiten mit jeweils bis zu 100 Treffern verarbeitet.
-Erreichte Grenzen, wiederholte Seiten und unvollständige Pagination werden gemeldet.
-Ablehnungen werden nicht ausgefiltert. Fehlende Download-URLs, widersprüchliche
-Kategorien, fehlerhafte Feed-Einträge und zu wenige Seeder bleiben sichtbare Gründe.
+Interactive search queries every indexer enabled for it. Failures are reported per indexer alongside successful partial results. The client processes at most 20 pages of up to 100 results per indexer. It reports reached limits, repeated pages, and incomplete pagination. Rejected releases stay visible with reasons such as missing download URLs, conflicting categories, malformed feed entries, or too few seeders.
 
-HTTP-Anfragen haben 30 Sekunden Gesamtzeit einschließlich Body, maximal 16 MiB
-dekomprimierte Antwort und keine automatischen Redirects. Feed-DTDs werden
-abgelehnt. Die HttpClient-Logger sind für diesen Client entfernt, damit
-Indexer-Keys in Query-Strings nicht geloggt werden. HTTP-/XML-Fehler werden ohne
-Original-URL oder Serverbeschreibung weitergegeben; 429 liefert Retry-After.
+HTTP requests have a 30-second budget including the response body and a 16 MiB limit on decompressed responses. Redirects and feed DTDs are disabled. HTTP client loggers are disabled for this client to keep indexer keys in query strings out of logs. HTTP and XML errors omit the source URL and server error text. HTTP 429 responses expose Retry-After.
 
-Download-URLs werden sofort mit Data Protection geschützt und sind von der
-JSON-Serialisierung ausgeschlossen. Release-IDs und Fingerprints sind Hashes;
-GUIDs, die Zugriffstoken enthalten können, erscheinen nicht unverändert im
-Ergebnis. Es werden in diesem Schritt keine Download-Links aufgerufen.
+Download URLs are protected immediately with Data Protection and excluded from JSON. Release IDs and fingerprints are hashed. GUIDs that might contain access tokens are masked in responses. Following download links is handled in the next step.
 
-## Verifikation
+<a name="verifikation"></a>
 
-Die xUnit-Suite umfasst reale SQLite-Importe und HTTP-Tests mit einem kontrollierten
-`HttpMessageHandler`. Sie prüft bekannte Hash-Testvektoren, DAT-Rollback nach
-bereits geschriebenen Batches, XXE-Abwehr, Duplicate-Import, deaktivierte Kataloge,
-Parser-Grenzfälle, Cutoffs, Sperren, beide Feed-Namespaces, Query-Encoding,
-Pagination, Teilfehler, Redaction, Redirects und Antwortgrößen.
+## Verification
 
-Ein beim erweiterten Testlauf sichtbares Shutdown-Rennen wurde behoben: Der Host
-besitzt nun seinen Logger; die Prozesssperre wird bei `ApplicationStopped`
-freigegeben. Damit hängen Datei-Handles nicht mehr an einem globalen Logger.
+The xUnit suite uses real SQLite imports and HTTP tests with a controlled `HttpMessageHandler`. It covers known hash vectors, DAT rollback after earlier batches have been written, XXE protection, duplicate imports, disabled catalogs, parser edge cases, cutoffs, blocks, both feed namespaces, query encoding, pagination, partial failures, redaction, redirects, and response size limits.
+
+Expanded testing found a shutdown race. The host now owns its logger and releases the process lock on `ApplicationStopped`, so file handles are released with the host.
 
 ```powershell
 dotnet build src/Ludus.sln -c Release --no-restore
@@ -144,13 +79,13 @@ npm --prefix frontend run build
 dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/Ludus.Infrastructure --startup-project src/Ludus.Api --configuration Release --no-build
 ```
 
-Live-Tests gegen private Indexer sind ohne konfigurierte Endpunkte und Credentials
-nicht erfolgt. Die REST-Routen und Weboberfläche für diese Komponenten sind gemäß
-Phasenplan noch nicht Bestandteil dieses Schritts.
+Live verification against private indexers requires configured endpoints and credentials. See later steps for REST routes and the web interface.
 
-## Quellen
+<a name="quellen"></a>
 
-- [Torznab-Spezifikation](https://torznab.github.io/spec-1.3-draft/torznab/Specification-v1.3.html): Capabilities, Search/RSS, Namespaces, Kategorien und Pagination.
-- [Logiqx-Format und DTD bei SabreTools](https://github.com/SabreTools/SabreTools/wiki/Logiqx-XML): ROM-/Disk-Unterscheidung, Header, Prüfsummen und Dump-Status.
-- [Atmosphère: Application-ID-Bereich](https://github.com/Atmosphere-NX/Atmosphere/blob/master/libraries/libstratosphere/include/stratosphere/ncm/ncm_content_meta_id.hpp).
-- [cargo-nx: Add-on-Content-Basis](https://github.com/aarch64-switch-rs/cargo-nx): DLC-Basisadresse relativ zur Application-ID.
+## References
+
+- Capabilities, search, RSS, namespaces, categories, and pagination. [Torznab specification](https://torznab.github.io/spec-1.3-draft/torznab/Specification-v1.3.html)
+- ROM and disk entries, headers, checksums, and dump status. [Logiqx format and DTD on SabreTools](https://github.com/SabreTools/SabreTools/wiki/Logiqx-XML)
+- Application ID range. [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere/blob/master/libraries/libstratosphere/include/stratosphere/ncm/ncm_content_meta_id.hpp)
+- DLC base address relative to the application ID. [cargo-nx](https://github.com/aarch64-switch-rs/cargo-nx)
