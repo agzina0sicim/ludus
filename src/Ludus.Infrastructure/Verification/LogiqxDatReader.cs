@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Xml;
 using System.Xml.Linq;
+using Ludus.Domain.Common;
 using Ludus.Domain.Verification;
 
 namespace Ludus.Infrastructure.Verification;
@@ -47,15 +48,14 @@ public sealed class LogiqxDatReader
             var name = RequiredAttribute(element, "name");
             if (!gameNames.Add(name)) throw new FormatException("Duplicate game name in DAT.");
             if (gameNames.Count > 250000) throw new FormatException("DAT exceeds the game limit.");
-            if (element.Elements().Any(x => x.Name.LocalName == "disk"))
-                throw new FormatException("DAT disk hashes refer to decoded disk content, not ROM file bytes; disk entries are not supported.");
             var game = new DatGame { Name = name, Description = Text(element, "description"), Serial = Text(element, "serial"), Category = Text(element, "category") };
-            var romNames = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var romElement in element.Elements().Where(x => x.Name.LocalName == "rom"))
+            var romNames = new HashSet<(DatEntryKind Kind, string Name)>();
+            foreach (var romElement in element.Elements().Where(x => x.Name.LocalName is "rom" or "disk"))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                var kind = romElement.Name.LocalName == "disk" ? DatEntryKind.Disk : DatEntryKind.Rom;
                 var romName = RequiredAttribute(romElement, "name");
-                if (!romNames.Add(romName)) throw new FormatException("Duplicate ROM name in DAT game.");
+                if (!romNames.Add((kind, romName))) throw new FormatException("Duplicate media name in DAT game.");
                 if (++romCount > 1000000) throw new FormatException("DAT exceeds the ROM limit.");
                 var status = ((string?)romElement.Attribute("status") ?? "good").ToLowerInvariant();
                 if (status is not ("good" or "verified" or "baddump" or "nodump")) throw new FormatException("Invalid DAT dump status.");
@@ -69,11 +69,13 @@ public sealed class LogiqxDatReader
                 }
                 var rom = new DatRom
                 {
-                    Name = romName, Size = size, Status = status, Merge = (string?)romElement.Attribute("merge"),
+                    Kind = kind, Name = romName, Size = size, Status = status, Merge = (string?)romElement.Attribute("merge"),
                     Crc32 = Hash(romElement, "crc", 8), Md5 = Hash(romElement, "md5", 32), Sha1 = Hash(romElement, "sha1", 40)
                 };
                 if (status != "nodump" && rom.Crc32 is null && rom.Md5 is null && rom.Sha1 is null)
                     throw new FormatException("A dumped ROM must supply at least one checksum.");
+                if (kind == DatEntryKind.Disk && status != "nodump" && rom.Md5 is null && rom.Sha1 is null)
+                    throw new FormatException("A dumped disk must supply MD5 or SHA1.");
                 game.Roms.Add(rom);
             }
             yield return new DatGameRecord(game);

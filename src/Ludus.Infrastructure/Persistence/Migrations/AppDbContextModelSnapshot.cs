@@ -1063,7 +1063,7 @@ namespace Ludus.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Games_ReleaseDatePrecision", "\"ReleaseDatePrecision\" IN ('Exact', 'Month', 'Year')");
 
-                            t.HasCheckConstraint("CK_Games_Status", "\"Status\" IN ('Missing', 'Downloading', 'Available')");
+                            t.HasCheckConstraint("CK_Games_Status", "\"Status\" IN ('Missing', 'Downloading', 'Available', 'Incomplete')");
                         });
                 });
 
@@ -1073,9 +1073,24 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AvailabilityIssue")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContainerIntegrity")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ContentChangedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ContentKind")
                         .IsRequired()
                         .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentSha1")
+                        .HasMaxLength(40)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Crc32")
@@ -1088,10 +1103,17 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                     b.Property<long?>("DatRomId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("DiscCount")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("DiscNumber")
                         .HasColumnType("INTEGER");
 
                     b.Property<Guid>("FileGroupId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FileVerificationStatus")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<long>("GameId")
@@ -1114,11 +1136,27 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("MediaCachePolicy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MediaEvidence")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Missing")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ObservedCreationTimeUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ObservedWriteTimeUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("OriginalFileName")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreviousSha1")
+                        .HasMaxLength(40)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Regions")
@@ -1170,6 +1208,8 @@ namespace Ludus.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ContentSha1");
+
                     b.HasIndex("DatRomId");
 
                     b.HasIndex("FileGroupId");
@@ -1179,12 +1219,16 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                     b.HasIndex("GameId", "RelativePath")
                         .IsUnique();
 
+                    b.HasIndex("Sha1", "Missing");
+
                     b.HasIndex("Sha1", "Size");
 
                     b.HasIndex("GameId", "ContentKind", "Missing");
 
                     b.ToTable("GameFiles", t =>
                         {
+                            t.HasCheckConstraint("CK_GameFile_ContentSha1", "\"ContentSha1\" IS NULL OR (length(\"ContentSha1\") = 40 AND \"ContentSha1\" NOT GLOB '*[^0-9a-fA-F]*')");
+
                             t.HasCheckConstraint("CK_GameFile_Crc32", "\"Crc32\" IS NULL OR (length(\"Crc32\") = 8 AND \"Crc32\" NOT GLOB '*[^0-9a-fA-F]*')");
 
                             t.HasCheckConstraint("CK_GameFile_Disc", "\"DiscNumber\" IS NULL OR \"DiscNumber\" > 0");
@@ -1192,6 +1236,8 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_GameFile_Languages_Json", "json_valid(\"Languages\") AND json_type(\"Languages\") = 'array'");
 
                             t.HasCheckConstraint("CK_GameFile_Md5", "\"Md5\" IS NULL OR (length(\"Md5\") = 32 AND \"Md5\" NOT GLOB '*[^0-9a-fA-F]*')");
+
+                            t.HasCheckConstraint("CK_GameFile_PreviousSha1", "\"PreviousSha1\" IS NULL OR (length(\"PreviousSha1\") = 40 AND \"PreviousSha1\" NOT GLOB '*[^0-9a-fA-F]*')");
 
                             t.HasCheckConstraint("CK_GameFile_Regions_Json", "json_valid(\"Regions\") AND json_type(\"Regions\") = 'array'");
 
@@ -1203,7 +1249,11 @@ namespace Ludus.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_GameFile_TitleId", "\"TitleId\" IS NULL OR (length(\"TitleId\") = 16 AND \"TitleId\" NOT GLOB '*[^0-9a-fA-F]*')");
 
+                            t.HasCheckConstraint("CK_GameFiles_ContainerIntegrity", "\"ContainerIntegrity\" IN ('Valid', 'Readable', 'Invalid', 'Unchecked', 'Unsupported')");
+
                             t.HasCheckConstraint("CK_GameFiles_ContentKind", "\"ContentKind\" IN ('Base', 'Update', 'Dlc')");
+
+                            t.HasCheckConstraint("CK_GameFiles_FileVerificationStatus", "\"FileVerificationStatus\" IN ('Unverified', 'VerifiedGoodDump', 'Modified')");
 
                             t.HasCheckConstraint("CK_GameFiles_Role", "\"Role\" IN ('Rom', 'Descriptor', 'Track', 'Playlist', 'Directory', 'Support')");
 
@@ -1900,6 +1950,11 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                     b.Property<long>("DatGameId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Md5")
                         .HasMaxLength(32)
                         .HasColumnType("TEXT")
@@ -1934,12 +1989,12 @@ namespace Ludus.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Crc32", "Size");
 
-                    b.HasIndex("DatGameId", "Name")
-                        .IsUnique();
-
                     b.HasIndex("Md5", "Size");
 
                     b.HasIndex("Sha1", "Size");
+
+                    b.HasIndex("DatGameId", "Kind", "Name")
+                        .IsUnique();
 
                     b.ToTable("DatRoms", t =>
                         {
@@ -1950,6 +2005,8 @@ namespace Ludus.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_DatRom_Sha1", "\"Sha1\" IS NULL OR (length(\"Sha1\") = 40 AND \"Sha1\" NOT GLOB '*[^0-9a-fA-F]*')");
 
                             t.HasCheckConstraint("CK_DatRom_Size", "\"Size\" IS NULL OR \"Size\" >= 0");
+
+                            t.HasCheckConstraint("CK_DatRoms_Kind", "\"Kind\" IN ('Rom', 'Disk')");
                         });
                 });
 

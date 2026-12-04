@@ -41,14 +41,20 @@ export function useRealtime() {
             'healthUpdated',
             'scanUpdated',
           ].forEach((name) =>
-            connection!.on(name, () => {
+            connection!.on(name, (detail) => {
               if (disposed) return;
               setEvent(name);
               clearTimeout(noticeTimer);
               noticeTimer = setTimeout(() => setEvent(undefined), 8000);
-              window.dispatchEvent(new Event('ludus:refresh'));
+              if (name === 'scanUpdated' ? detail?.status === 'Completed' : name !== 'healthWarning')
+                window.dispatchEvent(new Event('ludus:refresh'));
             }),
           );
+          connection.on('libraryRunUpdated', (run) => {
+            if (disposed) return;
+            window.dispatchEvent(new CustomEvent('ludus:library-run', { detail: run }));
+            if (run.status === 'Applied') window.dispatchEvent(new Event('ludus:refresh'));
+          });
           connection.onreconnected(() => {
             if (!disposed) window.dispatchEvent(new Event('ludus:refresh'));
           });

@@ -4,8 +4,9 @@ import { Download, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useResource } from '../hooks';
 import { bytes, date } from '../display';
-import { Badge, Button, Confirm, ErrorBox, Loading, Pager } from '../ui';
+import { Badge, Button, Confirm, ErrorBox, Loading, Modal, Pager } from '../ui';
 import type { History, Page, QueueItem, Row } from '../types';
+import { LibraryRunPanel, startLibraryRun } from './LibraryRun';
 
 export default function ActivityPage() {
     return (
@@ -41,6 +42,7 @@ function ListToolbar({
 function Queue() {
     const data = useResource<QueueItem[]>('activity/queue', 15000);
     const [remove, setRemove] = useState<QueueItem>();
+    const [review, setReview] = useState<QueueItem>();
     return (
         <>
             <ListToolbar title="Queue" reload={data.reload} />
@@ -98,14 +100,10 @@ function Queue() {
                                         {item.status === 'Completed' && (
                                             <Button
                                                 aria-label="Import manually"
-                                                onClick={() =>
-                                                    api(`activity/queue/${item.id}/import`, {
-                                                        method: 'POST',
-                                                    })
-                                                }
+                                                onClick={() => setReview(item)}
                                             >
                                                 <Download size={18} />
-                                                Import
+                                                Preview import
                                             </Button>
                                         )}
                                         <Button
@@ -131,7 +129,59 @@ function Queue() {
                     onConfirm={() => api(`activity/queue/${remove.id}`, { method: 'DELETE' })}
                 />
             )}
+            {review && (
+                <ImportPreview
+                    item={review}
+                    onClose={() => {
+                        setReview(undefined);
+                        data.reload();
+                    }}
+                />
+            )}
         </>
+    );
+}
+function ImportPreview({ item, onClose }: { item: QueueItem; onClose: () => void }) {
+    const storageKey = 'ludus.importRun.' + item.id;
+    const [id, setId] = useState(() => sessionStorage.getItem(storageKey) ?? '');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<unknown>();
+    const save = (next: string) => {
+        setId(next);
+        if (next) sessionStorage.setItem(storageKey, next);
+        else sessionStorage.removeItem(storageKey);
+    };
+    return (
+        <Modal title="Preview import" onClose={onClose} busy={busy}>
+            <p>{item.releaseTitle}</p>
+            {id ? (
+                <LibraryRunPanel key={id} id={id} onRun={save} onReset={() => save('')} onClose={onClose} />
+            ) : (
+                <>
+                    <ErrorBox error={error} />
+                    <div className="dialog-actions">
+                        <Button onClick={onClose}>Cancel</Button>
+                        <Button
+                            variant="primary"
+                            busy={busy}
+                            onClick={async () => {
+                                setBusy(true);
+                                setError(undefined);
+                                try {
+                                    save((await startLibraryRun({ downloadId: item.id })).id);
+                                } catch (reason) {
+                                    setError(reason);
+                                } finally {
+                                    setBusy(false);
+                                }
+                            }}
+                        >
+                            Preview files
+                        </Button>
+                    </div>
+                </>
+            )}
+        </Modal>
     );
 }
 export function HistoryTable({ gameId }: { gameId?: number }) {

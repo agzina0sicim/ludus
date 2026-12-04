@@ -43,6 +43,7 @@ const quickNames = {
     missing: 'Missing',
     downloading: 'Downloading',
     available: 'Available',
+    incomplete: 'Incomplete',
 } satisfies Record<string, string>;
 function sameFilters(a: Filters, b: Filters) {
     return filterKeys.every((k) => (a[k] || '') === (b[k] || ''));

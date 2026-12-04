@@ -118,6 +118,105 @@ public sealed class ImportTests
         Assert.Empty(await database.GameFiles.ToArrayAsync());
     }
 
+    [Theory]
+    [InlineData("Example (Europe).iso", "AmbiguousDiscReplacement")]
+    [InlineData("Example (Europe) (Disc 1 of 3).iso", "IncompleteDiscRelease")]
+    public async Task DiscUpgradePreservesExistingSetWhenReplacementIsAmbiguousOrIncomplete(string name, string expected)
+    {
+        await using var fixture = new TestDatabase();
+        await fixture.InitializeAsync();
+        Directory.CreateDirectory(fixture.Paths.RomDirectory);
+        var source = Path.Combine(fixture.Paths.DownloadDirectory, "first");
+        Directory.CreateDirectory(source);
+        await File.WriteAllTextAsync(Path.Combine(source, "Example (USA) (Disc 1).iso"), "first disc");
+        await File.WriteAllTextAsync(Path.Combine(source, "Example (USA) (Disc 2).iso"), "second disc");
+        await using var scope = fixture.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var download = await SeedAsync(database, "ps1");
+        var importer = scope.ServiceProvider.GetRequiredService<ImportService>();
+        await importer.ImportAsync(download.Id, source, default);
+        var replacement = Path.Combine(fixture.Paths.DownloadDirectory, name);
+        await File.WriteAllTextAsync(replacement, "new disc");
+        var upgrade = await AddUpgradeAsync(database, download, name);
+
+        var error = await Assert.ThrowsAsync<ImportException>(() => importer.ImportAsync(upgrade.Id, replacement, default));
+
+        Assert.Equal(expected, error.Code);
+        Assert.Equal(3, await database.GameFiles.CountAsync());
+        Assert.Empty(Directory.GetFiles(fixture.Paths.RecyclingDirectory, "*", SearchOption.AllDirectories));
+        Assert.Equal(3, Directory.GetFiles(fixture.Paths.RomDirectory, "*", SearchOption.AllDirectories).Length);
+    }
+
+    [Fact]
+    public async Task KnownBadDumpCannotReplaceAnExistingRom()
+    {
+        await using var fixture = new TestDatabase();
+        await fixture.InitializeAsync();
+        Directory.CreateDirectory(fixture.Paths.RomDirectory);
+        Directory.CreateDirectory(fixture.Paths.DownloadDirectory);
+        await using var scope = fixture.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var download = await SeedAsync(database, "nes");
+        var importer = scope.ServiceProvider.GetRequiredService<ImportService>();
+        var original = Path.Combine(fixture.Paths.DownloadDirectory, "Example (USA).nes");
+        await File.WriteAllTextAsync(original, "original");
+        await importer.ImportAsync(download.Id, original, default);
+        var replacement = Path.Combine(fixture.Paths.DownloadDirectory, "Example (Europe).nes");
+        await File.WriteAllTextAsync(replacement, "bad");
+        await using var input = File.OpenRead(replacement);
+        var hash = await new FileHasher().ComputeAsync(input);
+        var xml = $"""<datafile><header><name>Test</name></header><game name="Example"><rom name="Example.nes" status="baddump" sha1="{hash.Sha1}"/></game></datafile>""";
+        using var dat = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(xml));
+        await scope.ServiceProvider.GetRequiredService<IDatImporter>().ImportAsync(download.Game.PlatformId, "test.dat", dat);
+        var upgrade = await AddUpgradeAsync(database, download, "Example (Europe).nes");
+
+        var error = await Assert.ThrowsAsync<ImportException>(() => importer.ImportAsync(upgrade.Id, replacement, default));
+
+        Assert.Equal("KnownBadDump", error.Code);
+        var old = await database.GameFiles.SingleAsync();
+        Assert.Equal("original", await File.ReadAllTextAsync(Path.Combine(fixture.Paths.RomDirectory, old.RelativePath)));
+        Assert.Empty(Directory.GetFiles(fixture.Paths.RecyclingDirectory, "*", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData(false, "TargetNameCollision")]
+    [InlineData(true, "TargetPathTooLong")]
+    public async Task ImportPreviewChecksTargetNamesWithoutTouchingMedia(bool longPath, string errorCode)
+    {
+        await using var fixture = new TestDatabase();
+        await fixture.InitializeAsync();
+        Directory.CreateDirectory(fixture.Paths.RomDirectory);
+        Directory.CreateDirectory(fixture.Paths.DownloadDirectory);
+        await using var scope = fixture.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var download = await SeedAsync(database, "nes");
+        var settings = await database.AppSettings.SingleAsync();
+        settings.RenameFiles = true;
+        settings.NamingSchema = longPath ? new string('x', 260) + "/{Game Title}.{ext}" : "cafe\u0301/{Game Title}.{ext}";
+        if (!longPath) Directory.CreateDirectory(Path.Combine(fixture.Paths.RomDirectory, "caf\u00e9"));
+        await database.SaveChangesAsync();
+        var path = Path.Combine(fixture.Paths.DownloadDirectory, "Example (USA).nes");
+        await File.WriteAllTextAsync(path, "original");
+
+        var error = await Assert.ThrowsAsync<ImportException>(() => scope.ServiceProvider.GetRequiredService<ImportService>()
+            .RunAsync(download.Id, path, true, null, null, default));
+        Assert.Equal(errorCode, error.Code);
+        Assert.Empty(await database.GameFiles.ToArrayAsync());
+        Assert.Empty(Directory.GetFiles(fixture.Paths.RomDirectory, "*", SearchOption.AllDirectories));
+    }
+
+    private static async Task<TrackedDownload> AddUpgradeAsync(AppDbContext database, TrackedDownload first, string name)
+    {
+        var upgrade = new TrackedDownload
+        {
+            GameId = first.GameId, DownloadClientId = first.DownloadClientId, DownloadId = "upgrade",
+            ReleaseGuid = "upgrade", ReleaseFingerprint = "upgrade", ReleaseTitle = name, Score = 100, Status = DownloadStatus.Completed
+        };
+        database.Downloads.Add(upgrade);
+        await database.SaveChangesAsync();
+        return upgrade;
+    }
+
     [Fact]
     public async Task ArchiveTraversalAndExpansionLimitsAreRejected()
     {

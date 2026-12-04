@@ -19,6 +19,14 @@ using System.Threading.RateLimiting;
 using Ludus.Domain.Common;
 using Ludus.Api;
 
+if (LibraryCommand.IsCommand(args))
+{
+    using var cancellation = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, eventArgs) => { eventArgs.Cancel = true; cancellation.Cancel(); };
+    Environment.ExitCode = await LibraryCommand.RunAsync(args, cancellation.Token);
+    return;
+}
+
 var accountCommand = AccountCommand.IsCommand(args);
 var builder = WebApplication.CreateBuilder(accountCommand ? [] : args);
 var paths = LudusPaths.FromConfiguration(builder.Configuration);

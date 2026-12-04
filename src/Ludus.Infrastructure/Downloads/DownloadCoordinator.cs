@@ -6,8 +6,10 @@ using Ludus.Application.Security;
 using Ludus.Domain.Activity;
 using Ludus.Domain.Common;
 using Ludus.Domain.Integrations;
+using Ludus.Domain.Library;
 using Ludus.Infrastructure.Imports;
 using Ludus.Infrastructure.Notifications;
+using Ludus.Infrastructure.Operations;
 using Ludus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -233,6 +235,23 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
         finally { gate.Semaphore.Release(); }
     }
 
+    public async Task<LibraryOperationReport> ReviewCompletedAsync(long downloadId, string? expectedFingerprint,
+        Func<LibraryOperationItem, CancellationToken, Task> progress, CancellationToken cancellationToken)
+    {
+        await gate.Semaphore.WaitAsync(cancellationToken);
+        try
+        {
+            await using var database = await databaseFactory.CreateDbContextAsync(cancellationToken);
+            var download = await database.Downloads.AsNoTracking().SingleOrDefaultAsync(x => x.Id == downloadId, cancellationToken)
+                ?? throw new KeyNotFoundException();
+            if (download.Status != DownloadStatus.Completed || string.IsNullOrWhiteSpace(download.RemoteContentPath))
+                throw new ImportException("DownloadNotReadyForImport", false);
+            return await importer.RunAsync(downloadId, download.RemoteContentPath, expectedFingerprint is null,
+                expectedFingerprint, progress, cancellationToken) ?? throw new ImportException("DownloadNotReadyForImport", false);
+        }
+        finally { gate.Semaphore.Release(); }
+    }
+
     private static async Task ConfirmGrabAsync(AppDbContext database, TrackedDownload download, CancellationToken cancellationToken)
     {
         download.FailureCode = null;
@@ -267,8 +286,7 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
         download.ReplacementSearchPending = download.Origin == GrabOrigin.Interactive
             ? settings.RedownloadFailedFromInteractiveSearch : settings.RedownloadFailed;
         download.FailureHandledAtUtc = DateTime.UtcNow;
-        download.Game.Status = await database.GameFiles.AnyAsync(x => x.GameId == download.GameId && !x.Missing && x.ContentKind == ContentKind.Base, cancellationToken)
-            ? GameStatus.Available : GameStatus.Missing;
+        download.Game.Status = LibraryAvailability.Evaluate(await database.GameFiles.Where(x => x.GameId == download.GameId).ToArrayAsync(cancellationToken));
         database.History.Add(new HistoryEntry { GameId = download.GameId, DownloadId = download.Id, GameTitle = download.Game.Title, ReleaseTitle = download.ReleaseTitle,
             Event = HistoryEvent.DownloadFailed, ContentKind = download.ContentKind, Message = code });
         await WebhookService.EnqueueAsync(database, importFailure ? NotificationEvent.ImportFailed : NotificationEvent.DownloadFailed,

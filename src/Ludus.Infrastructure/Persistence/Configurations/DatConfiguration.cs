@@ -22,7 +22,7 @@ public sealed class DatConfiguration : IEntityTypeConfiguration<DatFile>, IEntit
     public void Configure(EntityTypeBuilder<DatRom> entity)
     {
         entity.HasOne(x => x.DatGame).WithMany(x => x.Roms).HasForeignKey(x => x.DatGameId).OnDelete(DeleteBehavior.Cascade);
-        entity.HasIndex(x => new { x.DatGameId, x.Name }).IsUnique();
+        entity.HasIndex(x => new { x.DatGameId, x.Kind, x.Name }).IsUnique();
         entity.HasIndex(x => new { x.Crc32, x.Size });
         entity.HasIndex(x => new { x.Md5, x.Size });
         entity.HasIndex(x => new { x.Sha1, x.Size });

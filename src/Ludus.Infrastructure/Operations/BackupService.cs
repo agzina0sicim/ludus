@@ -84,9 +84,8 @@ public sealed class BackupService(IDbContextFactory<AppDbContext> factory, Ludus
             await downloads.Semaphore.WaitAsync(cancellationToken);
             try
             {
-                await imports.Semaphore.WaitAsync(cancellationToken);
-                try { return await CreateCoreAsync(scheduled, cancellationToken); }
-                finally { imports.Semaphore.Release(); }
+                using var importLease = await imports.ForAllRootsAsync(cancellationToken);
+                return await CreateCoreAsync(scheduled, cancellationToken);
             }
             finally { downloads.Semaphore.Release(); }
         }

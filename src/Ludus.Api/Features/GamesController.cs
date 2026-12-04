@@ -52,6 +52,7 @@ public sealed class GamesController(AppDbContext database, MetadataService metad
         {
             null or "all" => games, "missing" => games.Where(x => x.Status == GameStatus.Missing),
             "downloading" => games.Where(x => x.Status == GameStatus.Downloading), "available" => games.Where(x => x.Status == GameStatus.Available),
+            "incomplete" => games.Where(x => x.Status == GameStatus.Incomplete),
             "monitored" => games.Where(x => x.Monitored), "unmonitored" => games.Where(x => !x.Monitored),
             "cutoffUnmet" => games.Where(x => x.Files.Any(f => !f.Missing && f.ContentKind == ContentKind.Base && f.Score < x.QualityProfile.UpgradeUntilScore)),
             _ => throw new ArgumentException("Invalid library status.")
@@ -99,8 +100,9 @@ public sealed class GamesController(AppDbContext database, MetadataService metad
             availableMetadataLanguages = game.MetadataTranslations.Select(x => x.Language).Distinct().Order().ToArray(),
             metadataReferences = game.MetadataReferences.Select(x => new { x.Provider, x.ExternalId }),
             files = game.Files.Select(x => new { x.Id, x.RelativePath, x.OriginalFileName, x.ReleaseName, x.ContentKind, x.Role, x.FileGroupId, x.DiscNumber,
-                x.Score, x.Size, x.Crc32, x.Md5, x.Sha1, x.TitleId, x.Revision, x.Regions, x.Languages, x.VerificationStatus, x.DatRomId,
-                x.ImportedAtUtc, x.LastVerifiedAtUtc, x.LastSeenAtUtc, x.Missing, x.Version }) });
+                x.Score, x.Size, x.Crc32, x.Md5, x.Sha1, x.ContentSha1, x.ContainerIntegrity, x.FileVerificationStatus,
+                x.TitleId, x.Revision, x.Regions, x.Languages, x.VerificationStatus, x.DatRomId, x.DiscCount,
+                x.ImportedAtUtc, x.LastVerifiedAtUtc, x.LastSeenAtUtc, x.Missing, x.AvailabilityIssue, x.ContentChangedAtUtc, x.PreviousSha1, x.Version }) });
     }
 
     [HttpPost]

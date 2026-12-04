@@ -4,6 +4,7 @@ using Ludus.Domain.Common;
 using Ludus.Domain.Configuration;
 using Ludus.Domain.Operations;
 using Ludus.Infrastructure.Notifications;
+using Ludus.Infrastructure.Imports;
 using Ludus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,7 +52,12 @@ public sealed class AutomationWorker(IServiceScopeFactory scopes, ManualTaskQueu
                     catch (Exception exception)
                     {
                         run.Status = TaskRunStatus.Failed;
-                        run.ErrorCode = exception is IndexerException indexerError ? indexerError.Code : exception.GetType().Name;
+                        run.ErrorCode = exception switch
+                        {
+                            IndexerException error => error.Code,
+                            ImportException error => error.Code,
+                            _ => exception.GetType().Name
+                        };
                         logger.LogWarning("Task {TaskKind} failed with {ErrorCode}.", task.Kind, run.ErrorCode);
                     }
                     run.FinishedAtUtc = DateTime.UtcNow;

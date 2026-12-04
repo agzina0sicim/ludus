@@ -37,6 +37,10 @@ public static class DependencyInjection
         services.AddSingleton<ReleaseScoringEngine>();
         services.AddSingleton<LogiqxDatReader>();
         services.AddSingleton<IFileHasher, FileHasher>();
+        services.AddSingleton(new DiscTools(Environment.GetEnvironmentVariable("LUDUS_CHDMAN_PATH"), Environment.GetEnvironmentVariable("LUDUS_DOLPHIN_TOOL_PATH")));
+        services.AddSingleton<IDiscCommandRunner, DiscCommandRunner>();
+        services.AddSingleton<DiscInspector>();
+        services.AddSingleton<MediaInspector>();
         services.AddScoped<IDatImporter, DatImporter>();
         services.AddScoped<IDatVerifier, DatVerifier>();
         services.AddSingleton<IndexerXmlParser>();
@@ -69,6 +73,9 @@ public static class DependencyInjection
         services.AddScoped<MetadataService>();
         services.AddSingleton<MediaTokens>();
         services.AddScoped<LibraryScanner>();
+        services.AddScoped<LibraryAudit>();
+        services.AddSingleton<LibraryRuns>();
+        services.AddHostedService(services => services.GetRequiredService<LibraryRuns>());
         services.AddSingleton<BackupGate>();
         services.AddSingleton<ManualTaskQueue>();
         services.AddScoped<BackupService>();

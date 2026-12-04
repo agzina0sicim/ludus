@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Ludus.Application.Downloads;
 using Ludus.Domain.Activity;
 using Ludus.Domain.Common;
+using Ludus.Domain.Library;
 using Ludus.Infrastructure.Downloads;
 using Ludus.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
@@ -51,7 +52,7 @@ public sealed class ActivityController(AppDbContext database, IEnumerable<IDownl
             if (item.Status == DownloadStatus.Importing) return Conflict(new { code = "ImportInProgress" });
             await clients.Single(x => x.Kind == item.DownloadClient.Kind).RemoveAsync(item.DownloadClient, item.DownloadId, false, cancellationToken);
             item.Status = DownloadStatus.Failed; item.FailureCode = "RemovedByUser"; item.CleanupPending = item.ReplacementSearchPending = false;
-            item.Game.Status = await database.GameFiles.AnyAsync(x => x.GameId == item.GameId && !x.Missing && x.ContentKind == ContentKind.Base, cancellationToken) ? GameStatus.Available : GameStatus.Missing;
+            item.Game.Status = LibraryAvailability.Evaluate(await database.GameFiles.Where(x => x.GameId == item.GameId).ToArrayAsync(cancellationToken));
             database.History.Add(new HistoryEntry { GameId = item.GameId, GameTitle = item.Game.Title, ReleaseTitle = item.ReleaseTitle, DownloadId = item.Id,
                 Event = HistoryEvent.Deleted, Message = "Download removed by user; data retained." });
             await database.SaveChangesAsync(cancellationToken); return NoContent();

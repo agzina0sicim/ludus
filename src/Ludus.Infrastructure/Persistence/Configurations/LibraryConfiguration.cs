@@ -70,9 +70,14 @@ public sealed class LibraryConfiguration : IEntityTypeConfiguration<Platform>, I
         entity.HasIndex(x => new { x.Sha1, x.Size });
         entity.HasIndex(x => new { x.Crc32, x.Size });
         entity.Property(x => x.RelativePath).HasMaxLength(4096);
+        entity.Property(x => x.AvailabilityIssue).HasMaxLength(64);
         entity.Hash(x => x.Crc32, 8);
         entity.Hash(x => x.Md5, 32);
         entity.Hash(x => x.Sha1, 40);
+        entity.Hash(x => x.PreviousSha1, 40);
+        entity.Hash(x => x.ContentSha1, 40);
+        entity.HasIndex(x => x.ContentSha1);
+        entity.HasIndex(x => new { x.Sha1, x.Missing });
         entity.Hash(x => x.TitleId, 16);
         entity.JsonList(x => x.Regions);
         entity.JsonList(x => x.Languages);

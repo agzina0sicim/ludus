@@ -48,11 +48,14 @@ public sealed class ScoringTests
     }
 
     [Fact]
-    public void EqualOrLowerScoresAreNotUpgradesAndMissingFilesDoNotBlock()
+    public void EqualOrLowerScoresAreNotUpgradesAndMissingOrIncompleteFilesDoNotBlock()
     {
         var file = Existing(80);
         var context = Context() with { ExistingFiles = [file] };
         Assert.Contains(_engine.Evaluate(_parser.Parse("Example (USA).iso"), context).Rejections, x => x.Code == RejectionCode.NotAnUpgrade);
+        file.AvailabilityIssue = "MissingDiscTrack";
+        Assert.True(_engine.Evaluate(_parser.Parse("Example (USA).iso"), context).Accepted);
+        file.AvailabilityIssue = null;
         file.Missing = true;
         Assert.True(_engine.Evaluate(_parser.Parse("Example (USA).iso"), context).Accepted);
     }

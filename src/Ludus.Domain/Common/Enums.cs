@@ -7,9 +7,11 @@ public enum GrabOrigin { Automatic, Interactive }
 public enum WebhookKind { Discord, Gotify, Telegram, Generic }
 public enum ReleaseDatePrecision { Exact, Month, Year }
 public enum ContentKind { Base, Update, Dlc }
-public enum GameStatus { Missing, Downloading, Available }
+public enum GameStatus { Missing, Downloading, Available, Incomplete }
 public enum FileRole { Rom, Descriptor, Track, Playlist, Directory, Support }
 public enum VerificationStatus { Unverified, VerifiedGoodDump, Modified }
+public enum DatEntryKind { Rom, Disk }
+public enum ContainerIntegrity { Valid, Readable, Invalid, Unchecked, Unsupported }
 public enum IndexerKind { Torznab, Newznab }
 public enum DownloadProtocol { Torrent, Usenet }
 public enum DownloadClientKind { QBittorrent, Transmission, Sabnzbd }

@@ -10,6 +10,9 @@ import { useResource } from '../hooks';
 import { resetCsrf } from '../api';
 import { Field } from '../ui';
 import { App } from '../App';
+import { ScanDialog } from '../pages/Library';
+import { GameAudit } from '../pages/LibraryAudit';
+import { LibraryRunPanel } from '../pages/LibraryRun';
 
 const json = (body: unknown) =>
     new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
@@ -30,6 +33,103 @@ it('labels selects independently of their options and help text', () => {
 });
 beforeEach(() => {
     resetCsrf();
+    sessionStorage.clear();
+});
+
+it('previews scan scope and assignment separately and applies only after confirmation', async () => {
+    const requests: unknown[] = [];
+    const totals = { files: 1, added: 1, relocated: 0, missing: 0, skipped: 0, itemCount: 1 };
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+            if (url.endsWith('/csrf')) return json({ token: 't' });
+            if (url.endsWith('/platforms'))
+                return json([
+                    { id: 1, name: 'NES' },
+                    { id: 2, name: 'Game Boy' },
+                ]);
+            if (url.endsWith('/root-folders')) return json([]);
+            if (url.endsWith('/runs')) {
+                requests.push(JSON.parse(String(init?.body)));
+                return json({
+                    id: requests.length === 1 ? 'preview' : 'applied',
+                    status: 'Queued',
+                    request: {},
+                    ...totals,
+                });
+            }
+            if (url.includes('/items?'))
+                return json([{ path: 'example.nes', outcome: 'Added', code: 'NoDatMatch' }]);
+            if (url.endsWith('/preview'))
+                return json({ id: 'preview', status: 'PreviewReady', request: {}, ...totals });
+            return json({ id: 'applied', status: 'Applied', request: { previewId: 'preview' }, ...totals });
+        }),
+    );
+    render(<ScanDialog onClose={() => undefined} />);
+    const user = userEvent.setup();
+    const scope = screen.getByRole('combobox', { name: 'Platform scope' });
+    await within(scope).findByRole('option', { name: 'NES' });
+    await user.selectOptions(scope, '1');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Assign ambiguous files to' }), '2');
+    await user.click(screen.getByRole('button', { name: 'Preview scan' }));
+    expect(await screen.findByText('example.nes')).toBeVisible();
+    expect(requests).toEqual([
+        { scan: { rootFolderId: null, platformScopeId: 1, unknownPlatformId: 2, fullVerification: false } },
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Apply changes' }));
+    expect(await screen.findByText('Applied')).toBeVisible();
+    expect(requests.at(-1)).toEqual({ previewId: 'preview' });
+});
+
+it('shows missing discs and catalog coverage separately in a game audit', async () => {
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+            json({
+                availability: 'Incomplete',
+                expectedDiscs: 2,
+                missingDiscs: [2],
+                sets: [
+                    {
+                        groupId: 'disc-1',
+                        discNumber: 1,
+                        availability: 'Available',
+                        files: 2,
+                        verifiedFiles: 1,
+                        problems: [],
+                    },
+                ],
+                catalogs: [{ catalog: 'Test DAT', release: 'Example', matched: 1, missing: ['track02.bin'] }],
+            }),
+        ),
+    );
+    render(<GameAudit gameId={1} />);
+    expect(await screen.findByText('Missing or incomplete discs 2')).toBeVisible();
+    expect(screen.getByText('Disc 1')).toBeVisible();
+    expect(screen.getByText('Example · Test DAT')).toBeVisible();
+});
+
+it('shows actual path and reason from a live library run update', async () => {
+    const run = { id: 'scan-1', request: {}, status: 'Running', itemCount: 0 };
+    const fetch = vi.fn(async () => json(run));
+    vi.stubGlobal('fetch', fetch);
+    render(
+        <LibraryRunPanel
+            id="scan-1"
+            onRun={() => undefined}
+            onReset={() => undefined}
+            onClose={() => undefined}
+        />,
+    );
+    await screen.findByText('Running');
+    act(() => {
+        window.dispatchEvent(
+            new CustomEvent('ludus:library-run', {
+                detail: { ...run, itemCount: 3, latestItem: { path: 'Example.nes', code: 'ReadingFile' } },
+            }),
+        );
+    });
+    expect(screen.getByText('3 entries · Example.nes · Reading File')).toBeVisible();
 });
 it('shows only username and confirmed password for a new instance setup', async () => {
     vi.stubGlobal(

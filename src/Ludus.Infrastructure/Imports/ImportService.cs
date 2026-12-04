@@ -9,24 +9,21 @@ using Ludus.Domain.Library;
 using Ludus.Domain.Configuration;
 using Ludus.Infrastructure.Configuration;
 using Ludus.Infrastructure.Notifications;
+using Ludus.Infrastructure.Operations;
 using Ludus.Infrastructure.Persistence;
+using Ludus.Infrastructure.Verification;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ludus.Infrastructure.Imports;
 
-public sealed class ImportGate : IDisposable
-{
-    public SemaphoreSlim Semaphore { get; } = new(1, 1);
-    public void Dispose() => Semaphore.Dispose();
-}
 public sealed record ImportFile(GameFile File, string StageRelative, bool Hardlinked = false);
 public sealed record RecycledFile(long Id, string RelativePath, string RecycleRelative, string Sha1);
 public sealed record ImportJournal(long DownloadId, long GameId, string Root, string Stage, string RecyclingRoot,
     IReadOnlyList<ImportFile> Files, IReadOnlyList<RecycledFile> OldFiles, bool Upgrade);
 
 public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactory, LudusPaths paths, RemotePathResolver resolver,
-    ImportPlanner planner, ArchiveExtractor extractor, AtomicFiles files, IFileHasher hasher, IDatVerifier verifier,
-    ImportGate gate, IRealtimePublisher events, ReleaseScoringEngine scorer)
+    ImportPlanner planner, ArchiveExtractor extractor, AtomicFiles files, IFileHasher hasher, IDatVerifier verifier, MediaInspector inspector,
+    ImportGate gate, IRealtimePublisher events, ReleaseScoringEngine scorer, LibraryRuns runs)
 {
     public async Task RecoverPendingAsync(CancellationToken cancellationToken)
     {
@@ -46,22 +43,39 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
 
     public async Task ImportAsync(long downloadId, string remoteContentPath, CancellationToken cancellationToken)
     {
-        await gate.Semaphore.WaitAsync(cancellationToken);
-        try { await ImportCoreAsync(downloadId, remoteContentPath, cancellationToken); }
-        finally { gate.Semaphore.Release(); }
+        var report = await RunAsync(downloadId, remoteContentPath, false, null, null, cancellationToken);
+        if (report is not null) await runs.RecordAppliedAsync(new(DownloadId: downloadId), report);
     }
 
-    private async Task ImportCoreAsync(long downloadId, string remoteContentPath, CancellationToken cancellationToken)
+    public async Task<LibraryOperationReport?> RunAsync(long downloadId, string remoteContentPath, bool preview,
+        string? expectedFingerprint, Func<LibraryOperationItem, CancellationToken, Task>? progress, CancellationToken cancellationToken)
+    {
+        await using var database = await databaseFactory.CreateDbContextAsync(cancellationToken);
+        var root = await database.Downloads.Where(x => x.Id == downloadId)
+            .Select(x => (long?)x.Game.RootFolderId).SingleOrDefaultAsync(cancellationToken) ?? throw new KeyNotFoundException();
+        using var lease = await gate.ForRootAsync(root, cancellationToken);
+        return await ImportCoreAsync(downloadId, root, remoteContentPath, preview, expectedFingerprint, progress, cancellationToken);
+    }
+
+    private async Task<LibraryOperationReport?> ImportCoreAsync(long downloadId, long rootId, string remoteContentPath, bool preview,
+        string? expectedFingerprint, Func<LibraryOperationItem, CancellationToken, Task>? progress, CancellationToken cancellationToken)
     {
         await using var database = await databaseFactory.CreateDbContextAsync(cancellationToken);
         var download = await database.Downloads.Include(x => x.DownloadClient).Include(x => x.Game).ThenInclude(x => x.Platform)
             .Include(x => x.Game).ThenInclude(x => x.RootFolder).Include(x => x.Game).ThenInclude(x => x.Files)
             .Include(x => x.Game).ThenInclude(x => x.QualityProfile).ThenInclude(x => x.Formats).ThenInclude(x => x.CustomFormat).ThenInclude(x => x.Rules).AsSplitQuery()
-            .SingleAsync(x => x.Id == downloadId, cancellationToken);
+            .SingleOrDefaultAsync(x => x.Id == downloadId, cancellationToken) ?? throw new KeyNotFoundException();
+        if (download.Game.RootFolderId != rootId) throw new ImportException("ImportConfigurationChanged", false);
         var journalPath = Path.Combine(paths.ConfigDirectory, "Imports", $"{downloadId}.json");
+        var log = new LibraryOperationLog("Import", progress);
+        log.Observe(new { downloadId, download.GameId, download.ReleaseFingerprint, remoteContentPath, download.Game.Version,
+            Root = download.Game.RootFolder.Version, Platform = download.Game.Platform.Version, Profile = download.Game.QualityProfile.Version,
+            Files = download.Game.Files.OrderBy(f => f.Id).Select(f => new { f.Id, f.Version, f.RelativePath, f.Sha1, f.Missing }) });
+        LibraryOperationReport? report = null;
         ImportJournal journal;
         if (File.Exists(journalPath))
         {
+            if (preview || expectedFingerprint is not null) throw new ImportException("ImportAlreadyInProgress", false);
             SafePaths.RejectLinks(journalPath);
             if (new FileInfo(journalPath).Length > 128 * 1024 * 1024) throw new ImportException("InvalidImportJournal", false);
             await using var stream = File.OpenRead(journalPath);
@@ -72,9 +86,25 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
         }
         else
         {
-            if (download.Status == DownloadStatus.Imported) return;
-            journal = await PrepareAsync(database, download, remoteContentPath, cancellationToken);
-            await AtomicFiles.WriteJsonAsync(journalPath, journal, cancellationToken);
+            if (download.Status == DownloadStatus.Imported) return null;
+            journal = await PrepareAsync(database, download, remoteContentPath, log, preview, cancellationToken);
+            try
+            {
+                report = log.Finish(journal.Files.Count, journal.Files.Count, expectedFingerprint: expectedFingerprint);
+                if (preview) return report;
+                await AtomicFiles.WriteJsonAsync(journalPath, journal, cancellationToken);
+            }
+            finally
+            {
+                if (preview || !File.Exists(journalPath))
+                    SafePaths.DeleteOwnedTree(StagingRoot(journal.Root, preview), journal.Stage);
+            }
+            if (expectedFingerprint is not null)
+            {
+                download.Status = DownloadStatus.Importing;
+                download.ImportAttempts++;
+                await database.SaveChangesAsync(cancellationToken);
+            }
         }
         if (download.Status != DownloadStatus.Imported)
         {
@@ -90,9 +120,7 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
             download.ImportedAtUtc = DateTime.UtcNow;
             download.FailureCode = null;
             download.CleanupPending = true;
-            download.Game.Status = download.Game.Files.Where(x => !oldIds.Contains(x.Id)).Concat(journal.Files.Select(x => x.File))
-                .Any(x => !x.Missing && x.ContentKind == ContentKind.Base && x.Role is FileRole.Rom or FileRole.Descriptor)
-                ? GameStatus.Available : GameStatus.Missing;
+            download.Game.Status = LibraryAvailability.Evaluate(download.Game.Files.Where(x => !oldIds.Contains(x.Id)).Concat(journal.Files.Select(x => x.File)));
             database.History.Add(new HistoryEntry
             {
                 GameId = download.GameId, DownloadId = download.Id, GameTitle = download.Game.Title, ReleaseTitle = download.ReleaseTitle,
@@ -107,11 +135,20 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
         }
         SafePaths.DeleteOwnedTree(Path.Combine(journal.Root, ".ludus-staging"), journal.Stage);
         File.Delete(journalPath);
+        return report;
     }
 
-    private async Task<ImportJournal> PrepareAsync(AppDbContext database, TrackedDownload download, string remotePath, CancellationToken cancellationToken)
+    private string StagingRoot(string root, bool preview) => preview
+        ? Path.Combine(paths.ConfigDirectory, "ImportPreviews") : Path.Combine(root, ".ludus-staging");
+
+    private async Task<ImportJournal> PrepareAsync(AppDbContext database, TrackedDownload download, string remotePath,
+        LibraryOperationLog log, bool preview, CancellationToken cancellationToken)
     {
         var settings = await database.AppSettings.SingleAsync(cancellationToken);
+        log.Observe(new { Settings = settings.Version, Formats = download.Game.QualityProfile.Formats.OrderBy(f => f.CustomFormatId)
+            .Select(f => new { f.CustomFormatId, f.Score, f.CustomFormat.Version }) });
+        log.Observe(await database.DatFiles.Where(x => x.PlatformId == download.Game.PlatformId).OrderBy(x => x.Id)
+            .Select(x => new { x.Id, x.Sha256, x.Enabled }).ToArrayAsync(cancellationToken));
         var game = download.Game;
         if (!Directory.Exists(game.RootFolder.Path)) throw new ImportException("RootFolderMissing", false);
         SafePaths.RejectLinks(game.RootFolder.Path);
@@ -121,9 +158,10 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
         if (!File.Exists(resolved.Path) && !Directory.Exists(resolved.Path)) throw new ImportException("ContentPathUnavailable", false);
         if (SafePaths.IsWithin(game.RootFolder.Path, resolved.Path) || SafePaths.IsWithin(resolved.Path, game.RootFolder.Path))
             throw new ImportException("OverlappingDownloadAndLibrary", false);
-        var stagingRoot = Path.Combine(game.RootFolder.Path, ".ludus-staging");
+        var stagingRoot = StagingRoot(game.RootFolder.Path, preview);
         var stage = SafePaths.Within(stagingRoot, Guid.NewGuid().ToString("N"));
-        MediaPermissions.CreateDirectory(stage, settings);
+        if (!preview) MediaPermissions.CreateDirectory(stage, settings);
+        string? activeSource = null;
         try
         {
             var content = resolved.Path;
@@ -134,24 +172,45 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
                 if (archives.Length > 0)
                 {
                     var extracted = SafePaths.Within(stage, "extracted");
-                    foreach (var archive in archives) await extractor.ExtractAsync(archive, extracted, settings, cancellationToken);
+                    foreach (var archive in archives)
+                    {
+                        activeSource = Path.GetFileName(archive);
+                        await extractor.ExtractAsync(archive, extracted, settings, cancellationToken, privateScratch: preview);
+                    }
                     foreach (var source in sourceFiles.Except(archives))
-                        await files.StageAsync(source, SafePaths.Within(extracted, Path.GetRelativePath(content, source)), settings.PreferHardlinks, cancellationToken,
+                        await files.StageAsync(source, SafePaths.Within(extracted, Path.GetRelativePath(content, source)), !preview && settings.PreferHardlinks, cancellationToken,
                             settings.SkipFreeSpaceCheck, settings.MinimumFreeSpaceBytes);
                     content = extracted;
                 }
             }
             var sources = await planner.PlanAsync(download, content, settings, cancellationToken);
+            var sourceRoot = Directory.Exists(content) ? content : Path.GetDirectoryName(content)!;
             var prepared = new List<ImportFile>();
             foreach (var source in sources)
             {
-                var stagedRelative = "files/" + prepared.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                activeSource = Path.GetRelativePath(sourceRoot, source.Source).Replace('\\', '/');
+                var stagedRelative = "files/" + prepared.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + Path.GetExtension(source.Source).ToLowerInvariant();
                 var staged = SafePaths.Within(stage, stagedRelative);
-                var hardlinked = await files.StageAsync(source.Source, staged, settings.PreferHardlinks, cancellationToken,
+                if (new FileInfo(source.Source).Length == 0 && source.Role is FileRole.Rom or FileRole.Descriptor or FileRole.Track)
+                    throw new ImportException("EmptyRom", true);
+                var hardlinked = !preview && await files.StageAsync(source.Source, staged, settings.PreferHardlinks, cancellationToken,
                     settings.SkipFreeSpaceCheck, settings.MinimumFreeSpaceBytes);
-                var hashes = await HashAsync(staged, cancellationToken);
-                if (hashes.Size == 0 && source.Role is FileRole.Rom or FileRole.Descriptor) throw new ImportException("EmptyRom", true);
-                var verification = await verifier.VerifyAsync(game.PlatformId, hashes, cancellationToken: cancellationToken);
+                var observed = await inspector.InspectAsync(preview ? source.Source : staged, null, settings, true, cancellationToken);
+                var hashes = observed.Hashes;
+                if (hashes.Size == 0 && source.Role is FileRole.Rom or FileRole.Descriptor or FileRole.Track)
+                    throw new ImportException("EmptyRom", true);
+                if (observed.Evidence.Container == ContainerIntegrity.Invalid || observed.Evidence.Issue == "NoSupportedArchivePayload")
+                    throw new ImportException(observed.Evidence.Issue ?? "InvalidMedia", true);
+                if (source.Role == FileRole.Rom && observed.Evidence.PlatformSlug is { } detected && detected != game.Platform.Slug)
+                    throw new ImportException("HeaderPlatformConflict", true);
+                var probes = MediaProbeSet.For(source.Source, game.Platform, observed, source.Role == FileRole.Track);
+                if (source.Role == FileRole.Rom && Path.GetExtension(source.Source).ToLowerInvariant() is ".zip" or ".7z"
+                    && probes.Parts.Count == 0) throw new ImportException("NoPlatformArchivePayload", true);
+                var match = probes.Evaluate(await verifier.VerifyBatchAsync(probes.Probes, cancellationToken));
+                var verification = match.Content;
+                if (verification.Status == VerificationStatus.Modified && source.Role is FileRole.Rom or FileRole.Track)
+                    throw new ImportException(verification.ReasonCode, true);
                 var relative = source.RelativeTarget;
                 if (settings.UseCanonicalDatNames && settings.RenameFiles && sources.Count == 1 && verification.Matches.Select(x => x.CanonicalName).Distinct().Count() == 1)
                     relative = (Path.GetDirectoryName(relative)?.Replace('\\', '/') is { Length: > 0 } folder ? folder + "/" : "")
@@ -164,28 +223,48 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
                     if (!decision.Accepted) throw new ImportException("ImportedReleaseRejected", true);
                     score = decision.Score;
                 }
-                prepared.Add(new ImportFile(new GameFile
+                var gameFile = new GameFile
                 {
                     GameId = game.Id, RelativePath = relative, OriginalFileName = Path.GetFileName(source.Source), ReleaseName = download.ReleaseTitle,
-                    FileGroupId = source.GroupId, ContentKind = parsed.ContentKind, Role = source.Role, DiscNumber = parsed.DiscNumber,
+                    FileGroupId = source.GroupId, ContentKind = parsed.ContentKind, Role = source.Role, DiscNumber = parsed.DiscNumber, DiscCount = parsed.DiscCount,
                     Score = score, Size = hashes.Size, Crc32 = hashes.Crc32, Md5 = hashes.Md5, Sha1 = hashes.Sha1,
                     TitleId = parsed.SwitchIdentity?.TitleId, Revision = parsed.Revision, Regions = parsed.Regions.ToList(), Languages = parsed.Languages.ToList(),
                     VerificationStatus = verification.Status, DatRomId = verification.Matches.Count == 1 ? verification.Matches[0].DatRomId : null,
+                    FileVerificationStatus = match.File.Status,
                     ImportedAtUtc = DateTime.UtcNow, LastVerifiedAtUtc = DateTime.UtcNow, LastSeenAtUtc = DateTime.UtcNow
-                }, stagedRelative, hardlinked));
+                };
+                MediaInspector.Store(gameFile, observed);
+                prepared.Add(new ImportFile(gameFile, stagedRelative, hardlinked));
+                await log.AddAsync(new(game.RootFolderId, activeSource, "Import",
+                    verification.ReasonCode, relative, hashes.Sha1, game.Id, verification.Status.ToString()), cancellationToken);
             }
-            var old = game.Files.Where(existing => existing.Role != FileRole.Playlist && prepared.Any(incoming => Replaces(incoming.File, existing))).ToList();
-            await AddPlaylistAsync(game, stage, prepared, old, cancellationToken);
+            activeSource = null;
+            var old = ValidateReplacement(game, prepared, sources);
+            var beforePlaylist = prepared.Count;
+            await AddPlaylistAsync(game, stage, prepared, old, preview, cancellationToken);
+            if (prepared.Count > beforePlaylist)
+            {
+                var playlist = prepared[^1].File;
+                await log.AddAsync(new(game.RootFolderId, playlist.RelativePath, "CreatePlaylist", "MultiDiscRelease",
+                    Sha1: playlist.Sha1, GameId: game.Id), cancellationToken);
+            }
             var recycle = new List<RecycledFile>();
             foreach (var existing in old.DistinctBy(x => x.Id))
             {
                 var absolute = SafePaths.Within(game.RootFolder.Path, existing.RelativePath);
                 var sha1 = File.Exists(absolute) ? (await HashAsync(absolute, cancellationToken)).Sha1 : "";
                 recycle.Add(new RecycledFile(existing.Id, existing.RelativePath, $"{download.Id}/{existing.Id}-{SafePaths.Component(Path.GetFileName(existing.RelativePath))}", sha1));
+                await log.AddAsync(new(game.RootFolderId, existing.RelativePath, sha1.Length == 0 ? "Untrack" : "Recycle", "ReplacedByImport",
+                    recycle[^1].RecycleRelative, sha1, game.Id), cancellationToken);
             }
+            if (prepared.Select(x => TargetPaths.Key(x.File.RelativePath)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != prepared.Count)
+                throw new ImportException("NamingCollision", false);
+            var targets = new TargetPaths(game.RootFolder.Path);
             foreach (var item in prepared)
             {
-                var destination = SafePaths.Within(game.RootFolder.Path, item.File.RelativePath);
+                activeSource = item.File.RelativePath;
+                var destination = targets.Validate(item.File.RelativePath);
+                if (Directory.Exists(destination)) throw new ImportException("UnmanagedDestinationExists", false);
                 if (File.Exists(destination) && !old.Any(x => string.Equals(x.RelativePath, item.File.RelativePath, SafePaths.Comparison)))
                     throw new ImportException("UnmanagedDestinationExists", false);
                 if (await database.GameFiles.AnyAsync(x => x.GameId != game.Id && x.Game.RootFolderId == game.RootFolderId && x.RelativePath == item.File.RelativePath, cancellationToken))
@@ -194,9 +273,11 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
             return new ImportJournal(download.Id, game.Id, game.RootFolder.Path, stage, settings.RecyclingBinPath, prepared, recycle,
                 old.Any(x => x.Role is FileRole.Rom or FileRole.Descriptor));
         }
-        catch
+        catch (Exception exception)
         {
             SafePaths.DeleteOwnedTree(stagingRoot, stage);
+            if (exception is ImportException failure)
+                await log.AddAsync(new(game.RootFolderId, activeSource ?? ".", "Rejected", failure.Code, GameId: game.Id), cancellationToken);
             throw;
         }
     }
@@ -205,7 +286,48 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
         && (incoming.ContentKind == ContentKind.Base || string.Equals(incoming.TitleId, existing.TitleId, StringComparison.OrdinalIgnoreCase))
         && (incoming.DiscNumber is null || existing.DiscNumber == incoming.DiscNumber);
 
-    private async Task AddPlaylistAsync(Game game, string stage, List<ImportFile> prepared, List<GameFile> old, CancellationToken cancellationToken)
+    private static List<GameFile> ValidateReplacement(Game game, IReadOnlyList<ImportFile> prepared, IReadOnlyList<PlannedSource> sources)
+    {
+        var incoming = prepared.Select(x => x.File).ToArray();
+        var previousDiscs = game.Files.Where(x => x.ContentKind == ContentKind.Base && x.Role is FileRole.Rom or FileRole.Descriptor).ToArray();
+        var incomingDiscs = incoming.Where(x => x.ContentKind == ContentKind.Base && x.Role is FileRole.Rom or FileRole.Descriptor).ToArray();
+        var multiDisc = previousDiscs.Select(x => x.DiscNumber).OfType<int>().Distinct().Count() > 1
+            || previousDiscs.Any(x => x.DiscCount > 1)
+            || game.Files.Any(x => x.Role == FileRole.Playlist);
+        if (multiDisc && incomingDiscs.Any(x => x.DiscNumber is null))
+            throw new ImportException("AmbiguousDiscReplacement", false);
+
+        var old = game.Files.Where(existing => existing.Role != FileRole.Playlist && incoming.Any(file => Replaces(file, existing))).ToList();
+        var declaredCounts = sources.Where(x => x.Parsed.ContentKind == ContentKind.Base && x.Role is FileRole.Rom or FileRole.Descriptor)
+            .Select(x => x.Parsed.DiscCount).OfType<int>().Distinct().ToArray();
+        if (declaredCounts.Length > 0)
+        {
+            var discs = previousDiscs.Where(x => !x.Missing && x.AvailabilityIssue is null && !old.Contains(x)).Concat(incomingDiscs)
+                .Select(x => x.DiscNumber).OfType<int>().ToHashSet();
+            if (declaredCounts.Length != 1 || !Enumerable.Range(1, declaredCounts[0]).All(discs.Contains))
+                throw new ImportException("IncompleteDiscRelease", true);
+        }
+
+        foreach (var existing in old.Where(x => !x.Missing && x.AvailabilityIssue is null && x.Role is FileRole.Rom or FileRole.Descriptor))
+        {
+            var replacements = incoming.Where(x => x.Role is FileRole.Rom or FileRole.Descriptor && Replaces(x, existing)).ToArray();
+            if (replacements.Length == 0) throw new ImportException("IncompleteReplacement", true);
+            if (!game.QualityProfile.AllowUpgrades || existing.Score >= game.QualityProfile.UpgradeUntilScore
+                || replacements.Any(x => x.Score <= existing.Score))
+                throw new ImportException("ReplacementNotAnUpgrade", false);
+        }
+        foreach (var existing in old.Where(x => !x.Missing && x.AvailabilityIssue is null
+            && x.Role is FileRole.Rom or FileRole.Track && x.VerificationStatus == VerificationStatus.VerifiedGoodDump))
+        {
+            if (!incoming.Any(x => x.Role == existing.Role && Replaces(x, existing)
+                && x.VerificationStatus == VerificationStatus.VerifiedGoodDump))
+                throw new ImportException("UnverifiedReplacement", false);
+        }
+        return old;
+    }
+
+    private async Task AddPlaylistAsync(Game game, string stage, List<ImportFile> prepared, List<GameFile> old, bool preview,
+        CancellationToken cancellationToken)
     {
         var candidates = game.Files.Where(x => !x.Missing && !old.Contains(x)).Concat(prepared.Select(x => x.File))
             .Where(x => x.ContentKind == ContentKind.Base && x.DiscNumber is not null && x.Role is FileRole.Rom or FileRole.Descriptor)
@@ -216,8 +338,10 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
         var playlistPath = SafePaths.Within(game.RootFolder.Path, relative);
         var lines = candidates.Select(x => Path.GetRelativePath(Path.GetDirectoryName(playlistPath)!, SafePaths.Within(game.RootFolder.Path, x.RelativePath)).Replace('\\', '/'));
         var stageRelative = "files/playlist";
-        await File.WriteAllTextAsync(SafePaths.Within(stage, stageRelative), string.Join('\n', lines) + "\n", new UTF8Encoding(false), cancellationToken);
-        var hashes = await HashAsync(SafePaths.Within(stage, stageRelative), cancellationToken);
+        var bytes = Encoding.UTF8.GetBytes(string.Join('\n', lines) + "\n");
+        if (!preview) await File.WriteAllBytesAsync(SafePaths.Within(stage, stageRelative), bytes, cancellationToken);
+        using var content = new MemoryStream(bytes, false);
+        var hashes = await hasher.ComputeAsync(content, cancellationToken);
         prepared.Add(new ImportFile(new GameFile
         {
             GameId = game.Id, RelativePath = relative, OriginalFileName = Path.GetFileName(relative), ReleaseName = game.Title,
@@ -229,6 +353,18 @@ public sealed class ImportService(IDbContextFactory<AppDbContext> databaseFactor
 
     private async Task ApplyFilesAsync(ImportJournal journal, AppSettings settings, CancellationToken cancellationToken)
     {
+        var targets = new TargetPaths(journal.Root);
+        foreach (var item in journal.Files)
+        {
+            var staged = SafePaths.Within(journal.Stage, item.StageRelative);
+            if (!File.Exists(staged)) continue;
+            var target = targets.Validate(item.File.RelativePath);
+            if (Directory.Exists(target) || File.Exists(target) && !journal.OldFiles.Any(old =>
+                old.Sha1.Length != 0 && string.Equals(old.RelativePath, item.File.RelativePath, SafePaths.Comparison)))
+                throw new ImportException("DestinationChanged", false);
+            if ((await HashAsync(staged, cancellationToken)).Sha1 != item.File.Sha1)
+                throw new ImportException("StagedFileChanged", false);
+        }
         foreach (var old in journal.OldFiles)
         {
             var source = SafePaths.Within(journal.Root, old.RelativePath);

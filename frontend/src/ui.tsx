@@ -112,7 +112,7 @@ export function Badge({ value, children, tone }: { value?: string; children?: Re
         tone ??
         (['Available', 'VerifiedGoodDump', 'Succeeded', 'Imported'].includes(value ?? '')
             ? 'good'
-            : ['Failed', 'Error', 'Modified', 'DownloadFailed'].includes(value ?? '')
+            : ['Failed', 'Error', 'Modified', 'DownloadFailed', 'Incomplete'].includes(value ?? '')
               ? 'bad'
               : ['Downloading', 'Importing', 'Warning', 'Running'].includes(value ?? '')
                 ? 'warm'

@@ -14,6 +14,7 @@ public sealed class GameFile : Entity
     public FileRole Role { get; set; } = FileRole.Rom;
     public Guid FileGroupId { get; set; }
     public int? DiscNumber { get; set; }
+    public int? DiscCount { get; set; }
     public int Score { get; set; }
     public long Size { get; set; }
     public string? Crc32 { get; set; }
@@ -30,4 +31,14 @@ public sealed class GameFile : Entity
     public DateTime? LastVerifiedAtUtc { get; set; }
     public DateTime? LastSeenAtUtc { get; set; }
     public bool Missing { get; set; }
+    public string? AvailabilityIssue { get; set; }
+    public DateTime? ContentChangedAtUtc { get; set; }
+    public string? PreviousSha1 { get; set; }
+    public DateTime? ObservedWriteTimeUtc { get; set; }
+    public DateTime? ObservedCreationTimeUtc { get; set; }
+    public ContainerIntegrity? ContainerIntegrity { get; set; }
+    public VerificationStatus? FileVerificationStatus { get; set; }
+    public string? ContentSha1 { get; set; }
+    public string? MediaEvidence { get; set; }
+    public string? MediaCachePolicy { get; set; }
 }

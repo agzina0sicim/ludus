@@ -31,6 +31,7 @@ public sealed class DatGame : Entity
 
 public sealed class DatRom : Entity
 {
+    public DatEntryKind Kind { get; set; }
     public long DatGameId { get; set; }
     public DatGame DatGame { get; set; } = null!;
     public required string Name { get; set; }

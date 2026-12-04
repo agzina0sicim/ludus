@@ -9,7 +9,7 @@ public sealed class FileHasher : IFileHasher
 {
     private static readonly uint[] CrcTable = CreateCrcTable();
 
-    public async Task<FileHashes> ComputeAsync(Stream stream, CancellationToken cancellationToken = default)
+    public async Task<FileHashes> ComputeAsync(Stream stream, CancellationToken cancellationToken = default, long maximumBytes = long.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(stream);
         using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
@@ -23,6 +23,7 @@ public sealed class FileHasher : IFileHasher
             while ((read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken)) != 0)
             {
                 size = checked(size + read);
+                if (size > maximumBytes) throw new InvalidDataException("Stream exceeded its expected size.");
                 md5.AppendData(buffer, 0, read);
                 sha1.AppendData(buffer, 0, read);
                 for (var i = 0; i < read; i++) crc = CrcTable[(crc ^ buffer[i]) & 0xFF] ^ (crc >> 8);

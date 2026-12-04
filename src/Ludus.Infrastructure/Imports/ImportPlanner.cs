@@ -70,7 +70,8 @@ public sealed partial class ImportPlanner(ReleaseParser parser, DescriptorFiles 
             SafePaths.Within(game.RootFolder.Path, relative);
             result.Add(new PlannedSource(file, relative, role, parsed, group));
         }
-        if (result.Select(x => x.RelativeTarget).Distinct(StringComparer.OrdinalIgnoreCase).Count() != result.Count) throw new ImportException("NamingCollision", false);
+        if (result.Select(x => TargetPaths.Key(x.RelativeTarget)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != result.Count)
+            throw new ImportException("NamingCollision", false);
         return result;
     }
 
@@ -90,6 +91,7 @@ public sealed partial class ImportPlanner(ReleaseParser parser, DescriptorFiles 
         Regions = file.Regions.Count > 0 ? file.Regions : release.Regions,
         Languages = file.Languages.Count > 0 ? file.Languages : release.Languages,
         DiscNumber = file.DiscNumber ?? release.DiscNumber,
+        DiscCount = file.DiscCount ?? release.DiscCount,
         Revision = file.Revision ?? release.Revision,
         StatusTags = file.StatusTags.Concat(release.StatusTags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
         Warnings = file.Warnings.Concat(release.Warnings).Distinct().ToArray(),

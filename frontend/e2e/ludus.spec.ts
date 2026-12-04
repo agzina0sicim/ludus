@@ -134,9 +134,15 @@ test('production library, DAT scan, signed ROM download and all configuration ro
   await page.goto('/');
   await page.getByRole('button', { name: 'Scan library', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Root Folder', { exact: true }).selectOption(String(rootId));
-  await page.getByRole('dialog').getByLabel('Platform', { exact: true }).selectOption(String(platformId));
-  await page.getByRole('button', { name: 'Start scan', exact: true }).click();
-  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await page
+    .getByRole('dialog')
+    .getByLabel('Platform scope', { exact: true })
+    .selectOption(String(platformId));
+  await page.getByRole('button', { name: 'Preview scan', exact: true }).click();
+  await expect(page.getByText('Preview ready', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+  await expect(page.getByText('Applied', { exact: true })).toBeVisible();
+  await page.getByText('Close', { exact: true }).click();
   await page.goto(`/games/${gameId}`);
   await expect(page.getByText('Verified good dump [!]', { exact: true })).toBeVisible();
   await page.getByText('Show checksums', { exact: true }).click();

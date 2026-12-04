@@ -300,9 +300,26 @@ Für Gotify ist die Instanz-URL plus App-Token erforderlich. Telegram verwendet 
 
 ## DAT-Verifikation, Importe und Benennung
 
-Unter **Einstellungen → DAT Files** eine offizielle Logiqx-XML-`.dat` der passenden Plattform hochladen. Die Upload-Grenze beträgt 256 MiB. Anschließend scannen, um vorhandene Dateien erneut zu prüfen. `[!]` kennzeichnet einen passenden DAT-Treffer; nicht passende oder unbekannte Dumps bleiben als Modified/Unverified sichtbar. Ein DAT-Status ersetzt keine Profilbewertung.
+Unter **Einstellungen → DAT Files** eine Logiqx-XML-`.dat` der passenden Plattform hochladen. Anschließend scannen, um vorhandene Dateien erneut zu prüfen. `[!]` kennzeichnet einen verifizierten ROM- oder Disc-Inhalt. Prüfsummen der gespeicherten Datei, Containerprüfung, DAT-Status und spätere Inhaltsänderungen stehen separat in den Dateidetails. Unter **Audit** zeigt ein Spiel seine Disc-Sets und fehlenden Einträge aus passenden DAT-Releases.
 
-Plattformoptionen steuern erlaubte Endungen, Ordnerspiele und Archiv-Entpacken. ZIP/7z werden über SharpCompress verarbeitet; ein zusätzliches `7z`-Programm ist nicht erforderlich. Archive haben konfigurierbare Eintrags-/Größenlimits. CUE/GDI-Referenzen und Multi-Disc-Sets müssen vollständig sein; Switch-Updates/DLCs werden anhand ihrer Identität dem Basisspiel zugeordnet.
+Plattformoptionen steuern erlaubte Endungen, Ordnerspiele und Archiv-Entpacken. Der Scan prüft ZIP/7z lesend und gleicht unterstützte enthaltene Dateien mit den DATs ab. Die Eintrags- und Größenlimits gelten auch bei der Prüfung. CUE/GDI/M3U-Referenzen und deklarierte Disc-Anzahlen fließen in den Zustand `Incomplete` ein. Wird ein Root leer oder unvollständig inventarisiert, bleiben frühere Dateizuordnungen erhalten. Switch-Updates/DLCs werden anhand ihrer Identität dem Basisspiel zugeordnet.
+
+**Scan → Preview scan** zeigt die geplanten Änderungen und Konflikte pro Datei. **Apply changes** prüft Dateien und Datenbankzustand erneut. Ein manueller Import aus **Activity → Queue** nutzt denselben Ablauf. **Library audit** zeigt Duplikate, Dateikonflikte und die zuletzt gespeicherten Laufberichte. Die Laufdaten liegen unter `/config/LibraryRuns`.
+
+Der Scan verwendet Größe, Änderungszeit und Erstellungszeit, um bereits gelesene Dateien wiederzuerkennen. **Full verification** liest auch unveränderte Dateien und Container erneut. Änderungen mit identisch erhaltenen Zeitstempeln und gleicher Größe lassen sich mit der Vollprüfung erfassen. Root-übergreifende Verschiebungen werden im Scan über alle Roots geprüft.
+
+Für erweiterte Disc-Prüfung können Dienstbetreiber die absoluten Pfade zu `chdman` und `dolphin-tool` über `LUDUS_CHDMAN_PATH` und `LUDUS_DOLPHIN_TOOL_PATH` übergeben. Mit den Werkzeugen im Dienst oder Container prüft Ludus eigenständige CHDs ab Version 3 und rekonstruiert RVZ-Images vorübergehend als ISO. CHD verwendet den von `chdman verify` nachgewiesenen CHD-SHA1 für Logiqx-`<disk>`. RVZ kann gegen DAT-Einträge des rekonstruierten Images geprüft werden. Der Platz für die ISO-Datei wird auf dem Konfigurationsvolume geprüft. CHDs mit erforderlichem Parent und Images ohne verfügbaren Decoder zeigen ihren eingeschränkten Prüfstatus an.
+
+Für lokale Skripte und Integrationen kann die CLI denselben Laufbericht abrufen. Den Schlüssel als `LUDUS_API_KEY` in der Umgebung setzen. Für entfernte Instanzen `--url` mit HTTPS angeben.
+
+```text
+Ludus.Api library scan --dry-run --json
+Ludus.Api library scan --root 1 --platform-scope 2 --full --verbose
+Ludus.Api library import --download 42 --dry-run --json
+Ludus.Api library apply --preview <Lauf-ID>
+```
+
+Exit-Code `0` steht für eine fertige Vorschau oder Übernahme, `1` für einen fehlgeschlagenen Lauf oder Verbindungsfehler und `2` für fehlerhafte CLI-Eingaben.
 
 Das Standard-Schema ist:
 

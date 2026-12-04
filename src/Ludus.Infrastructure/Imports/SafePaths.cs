@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Ludus.Infrastructure.Imports;
 
 public static class SafePaths
@@ -7,13 +9,20 @@ public static class SafePaths
     public static string Within(string root, string relative)
     {
         if (!Path.IsPathFullyQualified(root)) throw new ImportException("RootMustBeAbsolute", false);
-        var segments = relative.Replace('\\', '/').Split('/');
-        if (string.IsNullOrWhiteSpace(relative) || relative.StartsWith('/') || segments.Any(x => x is "" or "." or ".."
-            || x.Contains(':') || x.Any(char.IsControl) || x.Any(c => "<>\"|?*".Contains(c)) || x.TrimEnd(' ', '.') != x)) throw new ImportException("UnsafePath", true);
+        var segments = RelativeSegments(relative);
         var path = Path.GetFullPath(Path.Combine(root, Path.Combine(segments)));
         if (!IsWithin(root, path)) throw new ImportException("UnsafePath", true);
         RejectLinks(path);
         return path;
+    }
+
+    internal static string[] RelativeSegments(string relative)
+    {
+        var segments = relative.Replace('\\', '/').Split('/');
+        if (string.IsNullOrWhiteSpace(relative) || segments.Any(x => x is "" or "." or ".."
+            || x.Contains(':') || x.Any(char.IsControl) || x.Any(c => "<>\"|?*".Contains(c)) || x.TrimEnd(' ', '.') != x))
+            throw new ImportException("UnsafePath", true);
+        return segments;
     }
 
     public static bool IsWithin(string root, string path)
@@ -58,9 +67,24 @@ public static class SafePaths
     {
         var result = new string(value.Select(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c) ? '_' : c).ToArray()).Trim(' ', '.');
         if (result.Length == 0) result = "Unknown";
-        var stem = result.Split('.')[0].ToUpperInvariant();
-        if (stem is "CON" or "PRN" or "AUX" or "NUL" || (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3]))) result = "_" + result;
-        return result.Length > 160 ? result[..160] : result;
+        if (IsReservedWindowsName(result)) result = "_" + result;
+        var component = new StringBuilder();
+        var bytes = 0;
+        foreach (var rune in result.EnumerateRunes())
+        {
+            bytes += rune.Utf8SequenceLength;
+            if (bytes > 240 || component.Length + rune.Utf16SequenceLength > 160) break;
+            component.Append(rune.ToString());
+        }
+        return component.ToString().TrimEnd(' ', '.');
+    }
+
+    internal static bool IsReservedWindowsName(string name)
+    {
+        var stem = name.Split('.')[0].TrimEnd().ToUpperInvariant();
+        return stem is "CON" or "PRN" or "AUX" or "NUL" || stem.Length == 4
+            && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal))
+            && (char.IsAsciiDigit(stem[3]) || stem[3] is '¹' or '²' or '³');
     }
 
     public static void DeleteOwnedTree(string root, string path)

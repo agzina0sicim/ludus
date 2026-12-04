@@ -167,8 +167,15 @@ public sealed class SystemServicesTests
         var healed = await database.GameFiles.AsNoTracking().SingleAsync(); Assert.Equal(original.Id, healed.Id); Assert.Equal("Renamed (USA).nes", healed.RelativePath);
         Assert.Equal(1, await database.Games.CountAsync());
         await File.WriteAllTextAsync(moved, "changed"); await scanner.ScanAsync(null, platform.Id, default);
-        database.ChangeTracker.Clear(); Assert.Equal(VerificationStatus.Modified, (await database.GameFiles.SingleAsync()).VerificationStatus);
-        File.Delete(moved); Assert.Equal(1, (await scanner.ScanAsync(null, platform.Id, default)).Missing);
+        var changed = await database.GameFiles.AsNoTracking().SingleAsync();
+        Assert.Equal(VerificationStatus.Unverified, changed.VerificationStatus);
+        Assert.NotNull(changed.ContentChangedAtUtc);
+        Assert.Equal(original.Sha1, changed.PreviousSha1);
+        await scanner.ScanAsync(null, platform.Id, default);
+        Assert.Equal(changed.ContentChangedAtUtc, (await database.GameFiles.AsNoTracking().SingleAsync()).ContentChangedAtUtc);
+        File.Delete(moved);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Paths.RomDirectory, "inventory-marker.txt"), "root is readable");
+        Assert.Equal(1, (await scanner.ScanAsync(null, platform.Id, default)).Missing);
         database.ChangeTracker.Clear(); Assert.True((await database.GameFiles.SingleAsync()).Missing); Assert.Equal(GameStatus.Missing, (await database.Games.SingleAsync()).Status);
     }
 

@@ -123,9 +123,9 @@ public sealed class DatPipelineTests
 
     [Theory]
     [InlineData("<!DOCTYPE datafile [<!ENTITY x SYSTEM 'file:///never-read'>]><datafile><game name='&x;'><rom name='a' crc='00000000'/></game></datafile>")]
-    [InlineData("<datafile><game name='Example'><disk name='x' sha1='0000000000000000000000000000000000000000'/></game></datafile>")]
+    [InlineData("<datafile><game name='Example'><disk name='x' crc='00000000'/></game></datafile>")]
     [InlineData("<datafile><game name='Example'><rom name='x' crc='no-hash'/></game></datafile>")]
-    public async Task RejectsEntitiesDiskHashesAndInvalidChecksums(string xml)
+    public async Task RejectsEntitiesAndInvalidChecksums(string xml)
     {
         using var content = Content(xml);
         var reader = new LogiqxDatReader();

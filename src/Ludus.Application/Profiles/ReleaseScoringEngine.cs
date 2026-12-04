@@ -58,7 +58,7 @@ public sealed class ReleaseScoringEngine(CustomFormatEvaluator formatEvaluator)
             Reject(block.Kind == BlockKind.Cooldown && block.ExpiresAtUtc > context.NowUtc, RejectionCode.Cooldown);
         }
 
-        var existing = context.ExistingFiles.Where(x => !x.Missing && x.ContentKind == release.ContentKind
+        var existing = context.ExistingFiles.Where(x => !x.Missing && x.AvailabilityIssue is null && x.ContentKind == release.ContentKind
             && x.Role is FileRole.Rom or FileRole.Directory or FileRole.Descriptor
             && (context.Game is null || x.GameId == context.Game.Id)).ToArray();
         if (release.DiscNumber is not null)

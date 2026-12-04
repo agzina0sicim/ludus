@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, ScanLine } from 'lucide-react';
+import { ClipboardCheck, Plus, ScanLine } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, query } from '../api';
 import { useDebounce, useResource } from '../hooks';
 import { date } from '../display';
-import { Badge, Button, Cover, ErrorBox, Field, Loading, Modal, Pager, useToast } from '../ui';
+import { Badge, Button, Cover, ErrorBox, Field, Loading, Modal, Pager } from '../ui';
 import type { Game, Page, Platform, RootFolder } from '../types';
 
 import LibraryControls from './LibraryControls';
+import { LibraryRunPanel, startLibraryRun } from './LibraryRun';
+import { LibraryAuditDialog } from './LibraryAudit';
 import {
     columns,
     columnNames,
@@ -39,6 +41,7 @@ export default function LibraryPage() {
     const activeFilters = Object.keys(filters).length;
     const hasCriteria = activeFilters > 0 || Boolean(search);
     const [scan, setScan] = useState(false);
+    const [audit, setAudit] = useState(false);
     const pageNumber = Number(params.get('page'));
     const page =
         Number.isSafeInteger(pageNumber) &&
@@ -103,6 +106,10 @@ export default function LibraryPage() {
                     <Button aria-label={scanLabel} title={scanLabel} onClick={() => setScan(true)}>
                         <ScanLine size={18} />
                         <span>Scan</span>
+                    </Button>
+                    <Button aria-label="Library audit" title="Library audit" onClick={() => setAudit(true)}>
+                        <ClipboardCheck size={18} />
+                        <span>Audit</span>
                     </Button>
                     <Link className="button" aria-label={addLabel} title={addLabel} to="/add">
                         <Plus size={18} />
@@ -200,6 +207,7 @@ export default function LibraryPage() {
                 )}
             </div>
             {scan && <ScanDialog onClose={() => setScan(false)} />}
+            {audit && <LibraryAuditDialog onClose={() => setAudit(false)} />}
         </section>
     );
 }
@@ -318,79 +326,104 @@ function releaseDate(game: Game) {
     return date(game.releaseDateUtc, 'short');
 }
 export function ScanDialog({ onClose }: { onClose: () => void }) {
-    const toast = useToast();
     const [root, setRoot] = useState('');
-    const [platform, setPlatform] = useState('');
+    const [scope, setScope] = useState('');
+    const [assignment, setAssignment] = useState('');
+    const [fullVerification, setFullVerification] = useState(false);
+    const [runId, setRunId] = useState(() => sessionStorage.getItem('ludus.libraryScan') ?? '');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<unknown>();
     const roots = useResource<RootFolder[]>('root-folders');
     const platforms = useResource<Platform[]>('platforms');
+    const saveRun = (id: string) => {
+        setRunId(id);
+        if (id) sessionStorage.setItem('ludus.libraryScan', id);
+        else sessionStorage.removeItem('ludus.libraryScan');
+    };
     return (
         <Modal title="Scan existing library" onClose={onClose} busy={busy}>
-            <p className="muted">
-                Verifies hashes and locates moved files. Select a platform for ambiguous file extensions.
-                Large libraries may take a while.
-            </p>
-            <form
-                onSubmit={async (event) => {
-                    event.preventDefault();
-                    setBusy(true);
-                    setError(undefined);
-                    try {
-                        const result = await api<{
-                            files: number;
-                            added: number;
-                            relocated: number;
-                            missing: number;
-                            skipped: number;
-                        }>('system/library/scan', {
-                            method: 'POST',
-                            body: {
-                                rootFolderId: root ? Number(root) : null,
-                                platformId: platform ? Number(platform) : null,
-                            },
-                        });
-                        toast(
-                            `${'Scan complete'}: ${result.files} ${'files'} · ${result.added} ${'new'} · ${result.relocated} ${'relocated'} · ${result.missing} ${'missing'} · ${result.skipped} ${'skipped'}`,
-                        );
-                        onClose();
-                    } catch (err) {
-                        setError(err);
-                    } finally {
-                        setBusy(false);
-                    }
-                }}
-            >
-                <Field label="Root Folder">
-                    <select value={root} onChange={(event) => setRoot(event.target.value)}>
-                        <option value="">All</option>
-                        {roots.data?.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.name}
-                            </option>
-                        ))}
-                    </select>
-                </Field>
-                <Field label="Platform">
-                    <select value={platform} onChange={(event) => setPlatform(event.target.value)}>
-                        <option value="">Detect automatically</option>
-                        {platforms.data?.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.name}
-                            </option>
-                        ))}
-                    </select>
-                </Field>
-                <ErrorBox error={error || roots.error || platforms.error} />
-                <div className="dialog-actions">
-                    <Button disabled={busy} onClick={onClose}>
-                        Cancel
-                    </Button>
-                    <Button type="submit" variant="primary" busy={busy}>
-                        Start scan
-                    </Button>
-                </div>
-            </form>
+            {runId ? (
+                <LibraryRunPanel
+                    key={runId}
+                    id={runId}
+                    onRun={saveRun}
+                    onReset={() => saveRun('')}
+                    onClose={onClose}
+                />
+            ) : (
+                <form
+                    onSubmit={async (event) => {
+                        event.preventDefault();
+                        setBusy(true);
+                        setError(undefined);
+                        try {
+                            const result = await startLibraryRun({
+                                scan: {
+                                    rootFolderId: root ? Number(root) : null,
+                                    platformScopeId: scope ? Number(scope) : null,
+                                    unknownPlatformId: assignment ? Number(assignment) : null,
+                                    fullVerification,
+                                },
+                            });
+                            saveRun(result.id);
+                        } catch (reason) {
+                            setError(reason);
+                        } finally {
+                            setBusy(false);
+                        }
+                    }}
+                >
+                    <Field label="Root Folder">
+                        <select value={root} onChange={(event) => setRoot(event.target.value)}>
+                            <option value="">All</option>
+                            {roots.data?.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                    {item.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <Field label="Platform scope" hint="Limits which platforms this scan can update.">
+                        <select value={scope} onChange={(event) => setScope(event.target.value)}>
+                            <option value="">All platforms</option>
+                            {platforms.data?.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                    {item.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <Field
+                        label="Assign ambiguous files to"
+                        hint="Used when a new file has multiple candidate platforms."
+                    >
+                        <select value={assignment} onChange={(event) => setAssignment(event.target.value)}>
+                            <option value="">Detect automatically</option>
+                            {platforms.data?.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                    {item.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <Field label="Full verification" hint="Read every eligible file and container again.">
+                        <input
+                            type="checkbox"
+                            checked={fullVerification}
+                            onChange={(event) => setFullVerification(event.target.checked)}
+                        />
+                    </Field>
+                    <ErrorBox error={error || roots.error || platforms.error} />
+                    <div className="dialog-actions">
+                        <Button disabled={busy} onClick={onClose}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" variant="primary" busy={busy}>
+                            Preview scan
+                        </Button>
+                    </div>
+                </form>
+            )}
         </Modal>
     );
 }

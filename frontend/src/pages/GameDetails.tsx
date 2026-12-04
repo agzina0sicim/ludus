@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
     AlertCircle,
+    ClipboardCheck,
     Download,
     FolderOpen,
     History,
@@ -37,6 +38,7 @@ import type {
     SearchResults,
 } from '../types';
 import { HistoryTable } from './Activity';
+import { GameAudit } from './LibraryAudit';
 
 export default function GameDetailsPage() {
     const { id } = useParams();
@@ -83,6 +85,7 @@ export default function GameDetailsPage() {
                     {(
                         [
                             ['files', 'Files', FolderOpen],
+                            ['audit', 'Audit', ClipboardCheck],
                             ['search', 'Interactive search', Search],
                             ['history', 'Game history', History],
                         ] as const
@@ -218,12 +221,16 @@ export default function GameDetailsPage() {
                             ? 'Game history'
                             : tab === 'search'
                               ? 'Interactive search'
-                              : 'Files & verification'}
+                              : tab === 'audit'
+                                ? 'Audit'
+                                : 'Files & verification'}
                     </h2>
                     {tab === 'history' ? (
                         <HistoryTable gameId={game.id} />
                     ) : tab === 'search' ? (
                         <InteractiveSearch gameId={game.id} />
+                    ) : tab === 'audit' ? (
+                        <GameAudit gameId={game.id} />
                     ) : !game.files.length ? (
                         <Empty
                             title="No ROM yet"
@@ -296,6 +303,15 @@ function FileRow({ file }: { file: GameFile }) {
                     <h3>{file.originalFileName}</h3>
                     <div className="file-meta">
                         <Badge value={file.verificationStatus} />
+                        {file.containerIntegrity && (
+                            <Badge>Container {file.containerIntegrity.toLowerCase()}</Badge>
+                        )}
+                        {file.availabilityIssue && <Badge value={file.availabilityIssue} tone="bad" />}
+                        {file.contentChangedAtUtc && (
+                            <Badge value="Content changed" tone="warm">
+                                Content changed · {date(file.contentChangedAtUtc)}
+                            </Badge>
+                        )}
                         {file.missing && <Badge tone="bad">File missing</Badge>}
                         <span>{bytes(file.size)}</span>
                         {file.regions.length > 0 && <span>{file.regions.join(', ')}</span>}
@@ -324,10 +340,19 @@ function FileRow({ file }: { file: GameFile }) {
                 <div className="file-meta">
                     <Badge value={file.role} />
                     <span>Score {file.score}</span>
-                    {file.discNumber != null && <span>Disc {file.discNumber}</span>}
+                    {file.discNumber != null && (
+                        <span>
+                            Disc {file.discNumber}
+                            {file.discCount ? ' of ' + file.discCount : ''}
+                        </span>
+                    )}
                     <span>{date(file.importedAtUtc)}</span>
                     {file.languages?.join(', ')}
                 </div>
+                {file.fileVerificationStatus &&
+                    (file.containerIntegrity || file.fileVerificationStatus !== file.verificationStatus) && (
+                        <p className="muted">File DAT match · {label(file.fileVerificationStatus)}</p>
+                    )}
                 <dl className="hashes">
                     {(['crc32', 'md5', 'sha1'] as const).map((key) => (
                         <div key={key}>
@@ -335,6 +360,18 @@ function FileRow({ file }: { file: GameFile }) {
                             <dd className="mono">{file[key] ?? '—'}</dd>
                         </div>
                     ))}
+                    {file.contentSha1 && file.contentSha1 !== file.sha1 && (
+                        <div>
+                            <dt>CONTENT SHA1</dt>
+                            <dd className="mono">{file.contentSha1}</dd>
+                        </div>
+                    )}
+                    {file.previousSha1 && (
+                        <div>
+                            <dt>PREVIOUS SHA1</dt>
+                            <dd className="mono">{file.previousSha1}</dd>
+                        </div>
+                    )}
                 </dl>
             </details>
         </article>
