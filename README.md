@@ -1,24 +1,24 @@
 # Ludus
 
-Ludus verwaltet deine ROM-Bibliothek auf einem eigenen Server, prüft ROMs und Disc-Images gegen DAT-Kataloge und importiert passende Releases nach deinen Qualitätsregeln.
+Ludus manages your ROM library on your own server, checks ROMs and disc images against DAT catalogs, and imports releases that match your quality rules.
 
 [![Build Ludus](https://github.com/agzina0sicim/ludus/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/agzina0sicim/ludus/actions/workflows/build.yml?query=branch%3Amain)
 
-[Quickstart](#quickstart) · [Architektur](#architektur) · [Tests](#entwicklung-und-tests) · [Dokumentation](#dokumentation)
+[Quickstart](#quickstart) · [Architecture](#architecture) · [Tests](#development-and-testing) · [Documentation](#documentation)
 
-## Überblick
+## Overview
 
-- **Bestehende Bibliothek prüfen.** Scanne Root Folders, überprüfe geplante Änderungen pro Datei und finde Dubletten oder unvollständige Disc-Sets im Audit.
-- **ROM-Inhalte verifizieren.** Gleiche unterstützte Dateien und ZIP-/7z-Inhalte mit Logiqx-DATs ab. Dateihash, Containerprüfung, DAT-Treffer und spätere Inhaltsänderungen bleiben nachvollziehbar.
-- **Downloads steuern.** Bewerte Releases nach Plattform, Region und Custom Formats. Suche über Torznab/Newznab oder Prowlarr und übergib ausgewählte Releases an qBittorrent, Transmission oder SABnzbd.
-- **Importe kontrollieren.** Prüfe erkannte Dateien vor dem manuellen Import. Ludus importiert zusammengehörige Disc-Tracks, erzeugt bei Bedarf M3U-Playlists und legt ersetzte Dateien im Recycling Bin ab.
-- **Metadaten und Betrieb im Blick behalten.** Ergänze Spielinformationen und Cover über IGDB oder ScreenScraper. Status, Laufberichte, Backups und Diagnosen stehen in der Weboberfläche bereit.
+- **Review an existing library.** Scan root folders, preview changes for each file, and find duplicates or incomplete disc sets in the audit.
+- **Verify ROM contents.** Check supported files and the contents of ZIP and 7z archives against Logiqx DATs. The file hash, container integrity, DAT match, and any later content changes remain visible.
+- **Manage downloads.** Score releases by platform, region, and custom formats. Search through Torznab/Newznab or Prowlarr and send selected releases to qBittorrent, Transmission, or SABnzbd.
+- **Control imports.** Review detected files before a manual import. Ludus imports related disc tracks together, generates M3U playlists when needed, and moves replaced files to the recycling bin.
+- **Enrich and maintain your library.** Fetch game metadata and cover art from IGDB or ScreenScraper. View system status, run reports, backups, and diagnostics in the web interface.
 
 ## Quickstart
 
-### 1. Mit Docker Compose starten
+### 1. Start with Docker Compose
 
-Vorausgesetzt sind ein Linux-Host mit Docker Engine und Compose v2 mit `--wait`, Git, curl und ein Benutzer mit Zugriff auf Docker und einer UID und GID größer als null. Führe die Befehle in Bash für einen neuen Checkout aus. Port `8080` muss frei sein.
+Use a Linux host with Docker Engine, Compose v2 with `--wait` support, Git, and curl. Run these Bash commands as a user with Docker access and a nonzero UID and GID. Port `8080` must be available.
 
 ```bash
 git clone https://github.com/agzina0sicim/ludus.git
@@ -29,30 +29,30 @@ docker compose up --build --wait
 curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/system/status
 ```
 
-Der Healthcheck liefert `{"status":"ok"}`. Die Standardkonfiguration bindet die Weboberfläche an `127.0.0.1:8080`. Weitere Optionen stehen in [`.env.example`](.env.example). Für [Hardlinks über einen gemeinsamen Mount](docs/operations.md#empfohlen-gemeinsames-medienverzeichnis) und [native Debian-LXC-Installationen](docs/operations.md#proxmox-natives-debian-lxc) gibt es eigene Anleitungen.
+The health check returns `{"status":"ok"}`. The web interface listens on `127.0.0.1:8080` by default. See [`.env.example`](.env.example) for more options. The operations guide covers [hardlinks with a shared mount](docs/operations.md#empfohlen-gemeinsames-medienverzeichnis) and [native Debian LXC installations](docs/operations.md#proxmox-natives-debian-lxc).
 
-### 2. Die erste Bibliothek scannen
+### 2. Scan your first library
 
-1. Öffne [Ludus auf Port 8080](http://127.0.0.1:8080) und lege ein Administratorkonto mit mindestens zwölf Zeichen im Passwort an.
-2. Lege eine eigene `.nes`-Datei in `data/roms/`. Ludus richtet dafür automatisch den Root Folder **ROMs** unter `/roms` ein. Weitere Wurzeln findest du unter **Settings → Media management → Root Folders**.
-3. Öffne **Library → Scan** und starte **Preview scan**. Prüfe den Bericht und bestätige mit **Apply changes**. **Platform scope** begrenzt den Scan. **Assign ambiguous files to** hilft bei neuen Dateien mit mehreren möglichen Plattformen. Falls sich der Bestand seit der Vorschau geändert hat, erstelle eine neue Vorschau.
-4. Lade bei Bedarf unter **Settings → DAT Files** eine Logiqx-XML-DAT für die passende Plattform hoch und scanne erneut. **Audit** in der Bibliothek zeigt Duplikate, Dateikonflikte und Laufberichte. **Audit** in den Spieldetails zeigt Disc-Sets und die DAT-Abdeckung.
+1. Open [Ludus on port 8080](http://127.0.0.1:8080) and create an administrator account with a password of at least 12 characters.
+2. Place one of your `.nes` files in `data/roms/`. Ludus automatically configures the **ROMs** root folder at `/roms`. Add other roots under **Settings → Media management → Root Folders**.
+3. Open **Library → Scan** and select **Preview scan**. Review the report and select **Apply changes**. Use **Platform scope** to limit the scan and **Assign ambiguous files to** for new files that could belong to more than one platform. Generate a fresh preview if the library changes before you apply it.
+4. To verify the contents, upload a Logiqx XML DAT for the relevant platform under **Settings → DAT Files** and scan again. The library **Audit** shows duplicates, file conflicts, and run reports. The audit on a game's details page shows its disc sets and DAT coverage.
 
-Für Downloads richtest du anschließend **Indexers**, **Download clients** und plattformbezogene **Profiles** ein. Die [Anleitung für Indexer und Download-Clients](docs/operations.md#prowlarr-und-jackett) beschreibt den vollständigen Ablauf.
+To set up downloads, configure **Indexers**, **Download clients**, and platform-specific **Profiles**. The [indexer and download client guide](docs/operations.md#prowlarr-und-jackett) walks through the setup.
 
-### 3. Dieselbe Vorschau per CLI erzeugen und per API abrufen
+### 3. Preview a scan from the CLI and retrieve it through the API
 
-Öffne **Settings → General & security → Security** und wähle bei **API Key** den Button **Show API key**. Führe den Block im selben Checkout aus. Die Eingabe des Schlüssels bleibt im Terminal verdeckt.
+Open **Settings → General & security → Security**, then select **Show API key** under **API Key**. Run the following in the same checkout. The terminal hides the key as you enter it.
 
 ```bash
-read -r -s -p 'Ludus API-Key: ' LUDUS_API_KEY
+read -r -s -p 'Ludus API key: ' LUDUS_API_KEY
 printf '\n'
 export LUDUS_API_KEY
 
 docker compose exec -T -e LUDUS_API_KEY ludus \
   dotnet /app/Ludus.Api.dll library scan --dry-run --json
 
-read -r -p 'Vorschau-ID aus run.id: ' preview_id
+read -r -p 'Preview ID from run.id: ' preview_id
 printf 'header = "X-Api-Key: %s"\n' "$LUDUS_API_KEY" |
   curl --fail --silent --show-error --config - \
     "http://127.0.0.1:8080/api/v1/system/library/runs/$preview_id"
@@ -60,20 +60,20 @@ printf 'header = "X-Api-Key: %s"\n' "$LUDUS_API_KEY" |
 unset LUDUS_API_KEY
 ```
 
-Die CLI wartet auf `PreviewReady` und gibt `run` und `items` als JSON aus. `run.id` identifiziert die Vorschau. Du kannst sie unter **Library audit → Run history** öffnen. Über die CLI übernimmt `library apply --preview` die geprüfte Vorschau anhand dieser ID. Das [Betriebshandbuch](docs/operations.md#dat-verifikation-importe-und-benennung) enthält weitere CLI-Beispiele.
+The CLI waits for `PreviewReady` and returns `run` and `items` as JSON. Use `run.id` to look up the preview under **Library audit → Run history** or apply it with `library apply --preview`. The [operations guide](docs/operations.md#dat-verifikation-importe-und-benennung) has more CLI examples.
 
-## Architektur
+## Architecture
 
-| Bereich | Aufgabe |
+| Component | Role |
 | --- | --- |
-| [Weboberfläche und API](src/Ludus.Api/Features/LibraryRunsController.cs) | React und die CLI nutzen dieselbe versionierte REST-API unter `/api/v1`. SignalR liefert Fortschritt und Status an die Weboberfläche. |
-| [Scan und Medienprüfung](src/Ludus.Infrastructure/Library/LibraryScanner.cs) | Der Scan inventarisiert die Roots. Header und DAT-Treffer helfen bei der Zuordnung. Gespeicherte Prüfsummen beschleunigen Folgescans. |
-| [Suche und Import](src/Ludus.Infrastructure/Imports/ImportService.cs) | Profile bewerten Releases. Der Import prüft Downloads und Ziele, sichert ersetzte Dateien und nutzt ein Journal für den Wiederanlauf. |
-| [Daten und Laufberichte](src/Ludus.Infrastructure/Operations/LibraryRuns.cs) | ASP.NET Core und EF Core 10 speichern Konfiguration und Bibliothek in SQLite im WAL-Modus. Die Laufberichte liegen unter `LibraryRuns` im Konfigurationsverzeichnis. |
+| [Web interface and API](src/Ludus.Api/Features/LibraryRunsController.cs) | The React frontend and CLI share the versioned REST API under `/api/v1`. SignalR provides live progress and status updates in the web interface. |
+| [Scanning and media verification](src/Ludus.Infrastructure/Library/LibraryScanner.cs) | The scanner inventories root folders. Headers and DAT matches help identify files. Cached hashes speed up later scans. |
+| [Search and imports](src/Ludus.Infrastructure/Imports/ImportService.cs) | Quality profiles score releases. The importer validates downloads and destinations, retains replaced files for recovery, and uses an import journal to resume interrupted work. |
+| [Storage and run reports](src/Ludus.Infrastructure/Operations/LibraryRuns.cs) | ASP.NET Core and EF Core 10 store the library and configuration in SQLite with WAL enabled. Run reports live in `LibraryRuns` under the configuration directory. |
 
-## Entwicklung und Tests
+## Development and testing
 
-Für Builds aus dem Checkout brauchst du das [.NET SDK 10](global.json), [Node.js](frontend/package.json) ab 22.12 und npm. Docker und CI verwenden Node 24. Führe die folgenden Befehle im Repository-Stamm aus.
+Builds from source require the [.NET 10 SDK](global.json), [Node.js](frontend/package.json) 22.12 or later, and npm. Docker and CI use Node.js 24. Run these commands from the repository root.
 
 ```bash
 dotnet restore src/Ludus.sln --locked-mode
@@ -84,33 +84,37 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-Die Backend-Tests decken unter anderem DAT-Matching, Scan-Vorschau, beschädigte Medien, Import-Upgrades und SQLite-Migrationen ab. Die Frontend-Tests prüfen UI-Abläufe und Live-Rückmeldungen. Der [Entwicklungs- und Playwright-Leitfaden](docs/step-5.md) zeigt den lokalen Start und Browser-Tests gegen eine isolierte Instanz. Der [CI-Workflow](.github/workflows/build.yml) prüft zusätzlich den LXC-Installer und erstellt Build-Artefakte.
+Backend tests cover DAT matching, scan previews, damaged media, import upgrades, and SQLite migrations. Frontend tests cover UI flows and live status updates. The [development and Playwright guide](docs/step-5.md) explains how to start Ludus locally and run browser tests against an isolated instance. The [CI workflow](.github/workflows/build.yml) also checks the LXC installer and produces build artifacts.
 
-## Dokumentation
+The [deployment verification notes](docs/step-6.md#prüfung-vom-27112026) record the November 27, 2026 test results and which environments were covered.
 
-| Thema | Einstieg |
+## Documentation
+
+The detailed guides are in German.
+
+| Topic | Guide |
 | --- | --- |
-| Installation, Rechte, Netz und Updates | [Betriebshandbuch](docs/operations.md) · [LXC-Fehlerdiagnose](docs/lxc-build-environment.md) |
-| Dateipfade, Download-Handling und Recovery | [Importe und Worker](docs/step-3.md) |
-| API, Authentifizierung und Metadaten | [API- und Sicherheitsdokumentation](docs/step-4.md) |
-| Paketbau und Veröffentlichung | [Release-Builds](docs/releases.md) |
-| Projektaufteilung und Datenmodell | [Architekturdetails](docs/architecture.md) |
+| Installation, permissions, networking, and updates | [Operations guide](docs/operations.md) · [LXC troubleshooting](docs/lxc-build-environment.md) |
+| File paths, download handling, and recovery | [Imports and workers](docs/step-3.md) |
+| API, authentication, and metadata | [API and security](docs/step-4.md) |
+| Packaging and publishing | [Release builds](docs/releases.md) |
+| Project structure and data model | [Architecture details](docs/architecture.md) |
 
-### Sicherungen, Restore und Updates
+<a name="sicherungen-restore-und-updates"></a>
 
-Das Betriebshandbuch beschreibt [Backups, Wiederherstellung und Updates für Docker und LXC](docs/operations.md#sicherungen-restore-und-updates).
+### Backups, restore, and updates
 
-## Grenzen
+See the [backup, restore, and update instructions for Docker and LXC](docs/operations.md#sicherungen-restore-und-updates).
 
-- **DAT-Verifikation** setzt einen passenden, aktivierten Katalog voraus. **Full verification** liest auch Dateien mit unveränderten Zeitstempeln und gleicher Größe erneut.
-- **CHD und RVZ** benötigen für die vertiefte Prüfung `chdman` beziehungsweise `dolphin-tool` im Dienst. RVZ benötigt Platz für das rekonstruierte ISO auf dem Konfigurationsvolume. CHDs mit erforderlicher Parent-Datei erhalten einen eingeschränkten Prüfstatus.
-- **Automatische Importe** verarbeiten nur von Ludus registrierte Aufträge in der Kategorie beziehungsweise mit dem Label `ludus`. Für vorhandene Dateien ist der Bibliotheksscan der Einstieg.
-- **Anwendungssicherungen** umfassen Datenbank, Konfiguration und Schlüssel. ROMs und Downloads brauchen eine eigene Sicherung.
+## Limitations
 
-## Mitwirken und Lizenz
+- **DAT verification** requires a matching, enabled catalog. **Full verification** rereads files even when their timestamps and size are unchanged.
+- **CHD and RVZ** require `chdman` and `dolphin-tool`, respectively, for deeper verification. RVZ verification needs space on the configuration volume for a reconstructed ISO. CHDs that require a parent file show a limited verification status.
+- **Automatic imports** are limited to jobs registered by Ludus in the `ludus` category or with the `ludus` label. Use a library scan to add existing files.
+- **Application backups** cover the database, configuration, and keys. Back up ROMs and downloads separately.
 
-Beschreibe Fehler in den [GitHub Issues](https://github.com/agzina0sicim/ludus/issues) mit Version oder Commit, Plattform, Installationsart und Schritten zur Reproduktion. Entferne API-Schlüssel und andere Zugangsdaten aus Logs. Führe vor einem Pull Request die betroffenen Tests aus und nutze für Medien-Regressionen synthetische Dateien.
+## Contributing and license
 
-Eine projektweite Lizenzdatei fehlt in diesem Checkout. Für die eingebundene [Schrift](frontend/public/fonts/bricolage-grotesque-OFL.txt) und die [7z-Testdatei](tests/Ludus.Infrastructure.Tests/Fixtures/SharpCompress.LICENSE.txt) liegen eigene Lizenzhinweise vor.
+Report bugs in [GitHub Issues](https://github.com/agzina0sicim/ludus/issues). Include the version or commit, platform, installation method, and steps to reproduce. Remove API keys and credentials from logs. Run the relevant tests before opening a pull request and use synthetic files for media regression tests.
 
-Die Abschlussprüfung vom 27.11.2026 umfasst erfolgreiche Backend- und Frontend-Produktionsbuilds, 146 Backend-Tests, 12 Frontend-Tests und 8 Browser-Abläufe gegen eine isolierte Produktionsinstanz. Formatprüfung und EF-Modellabgleich sind erfolgreich; die vorhandenen 56 Installer-Prüfungen bleiben unverändert. Live-Integrationen brauchen eigene Credentials. Ein echter Proxmox-LXC-/Linux-systemd-Installationslauf und ein Docker-Image-Build wurden in der vorhandenen Windows-Entwicklungsumgebung nicht durchgeführt.
+The project-wide license is unspecified in this checkout. See the separate license notices for the bundled [font](frontend/public/fonts/bricolage-grotesque-OFL.txt) and [7z test fixture](tests/Ludus.Infrastructure.Tests/Fixtures/SharpCompress.LICENSE.txt).
