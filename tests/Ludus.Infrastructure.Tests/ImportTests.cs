@@ -17,6 +17,15 @@ namespace Ludus.Infrastructure.Tests;
 public sealed class ImportTests
 {
     [Fact]
+    public void FreeSpaceCheckAcceptsNewPathsOnTheRootFileSystem()
+    {
+        var root = new DirectoryInfo(Path.GetTempPath()).Root.FullName;
+        var target = Path.Combine(root, $"ludus-{Guid.NewGuid():N}", "game.rom");
+
+        FreeSpace.EnsureAvailable(target, bytesToWrite: 0, minimumFreeSpaceBytes: 0, skip: false);
+    }
+
+    [Fact]
     public async Task FreeSpaceCheckUsesCopySizeButDoesNotRejectSuccessfulHardlinks()
     {
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return;
