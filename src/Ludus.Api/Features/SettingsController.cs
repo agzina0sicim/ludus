@@ -72,7 +72,8 @@ public sealed class SettingsController(AppDbContext database, ReleaseParser pars
         if (!Path.IsPathFullyQualified(request.RecyclingBinPath)) return BadRequest(new { code = "AbsoluteRecyclingPathRequired" });
         SafePaths.RejectLinks(request.RecyclingBinPath);
         var sample = ImportPlanner.Render(request.NamingSchema, new Game { Title = "Game", SortTitle = "Game", ReleaseYear = 2000 }, parser.Parse("Game (Europe).nes"), "nes");
-        SafePaths.Within(Path.GetFullPath(request.RecyclingBinPath), sample);
+        var recycling = RecyclingRegistry.ManagedRoot(request.RecyclingBinPath);
+        SafePaths.Within(recycling, sample);
         var shortFormats = new[] { "dd.MM.yyyy", "yyyy-MM-dd", "MM/dd/yyyy" };
         var longFormats = new[] { "dddd, d. MMMM yyyy", "d. MMMM yyyy", "MMMM d, yyyy" };
         if (!shortFormats.Contains(request.ShortDateFormat, StringComparer.Ordinal)
@@ -80,7 +81,7 @@ public sealed class SettingsController(AppDbContext database, ReleaseParser pars
             || request.MediaGroup?.Any(x => char.IsControl(x) || x is ':' or '/') == true)
             return BadRequest(new { code = "InvalidDisplayOrPermissionSetting" });
         foreach (var root in await database.RootFolders.AsNoTracking().ToArrayAsync(cancellationToken))
-            if (request.RecyclingBinPath == root.Path || SafePaths.IsWithin(root.Path, request.RecyclingBinPath) || SafePaths.IsWithin(request.RecyclingBinPath, root.Path))
+            if (SafePaths.Overlaps(root.Path, request.RecyclingBinPath))
                 return BadRequest(new { code = "RecyclingOverlapsLibrary" });
         var settings = await database.AppSettings.SingleAsync(cancellationToken);
         ConfigurationSupport.Apply(request, settings);

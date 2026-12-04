@@ -65,11 +65,26 @@ public sealed class ClientHttp(IHttpClientFactory factory, ISecretProtector secr
         catch (JsonException) { throw new DownloadClientException("InvalidResponse", true); }
     }
 
-    public static string Text(JsonElement value, string name, string fallback = "") => value.TryGetProperty(name, out var property) ? property.ToString() : fallback;
+    public static JsonElement Required(JsonElement value, string name, JsonValueKind kind, bool uncertain = false)
+    {
+        if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(name, out var property)
+            || property.ValueKind != kind || kind == JsonValueKind.String && string.IsNullOrWhiteSpace(property.GetString()))
+            throw new DownloadClientException("InvalidResponse", uncertain);
+        return property;
+    }
+
+    public static string Text(JsonElement value, string name, string fallback = "") => value.ValueKind == JsonValueKind.Object
+        && value.TryGetProperty(name, out var property) ? property.ToString() : fallback;
     public static long Number(JsonElement value, string name) => long.TryParse(Text(value, name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var result) ? result : 0;
     public static double Decimal(JsonElement value, string name) => double.TryParse(Text(value, name), NumberStyles.Float, CultureInfo.InvariantCulture, out var result) && double.IsFinite(result) ? result : 0;
-    public static string[] Labels(JsonElement value, string name) => value.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.Array
-        ? property.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : [];
+    public static string[] Labels(JsonElement value, string name)
+    {
+        if (value.ValueKind != JsonValueKind.Object) throw new DownloadClientException("InvalidResponse");
+        if (!value.TryGetProperty(name, out var property)) return [];
+        if (property.ValueKind != JsonValueKind.Array) throw new DownloadClientException("InvalidResponse");
+        return property.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String
+            ? x.GetString()! : throw new DownloadClientException("InvalidResponse")).ToArray();
+    }
     public static string[] Tokens(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     public static long? Eta(long seconds) => seconds is >= 0 and < 86400000 ? seconds : null;
     public static void ValidateSource(string source, bool torrent)

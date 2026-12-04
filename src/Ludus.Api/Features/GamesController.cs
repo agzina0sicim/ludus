@@ -60,6 +60,7 @@ public sealed class GamesController(AppDbContext database, MetadataService metad
         if (verification is not null) games = games.Where(x => x.Files.Any(f => !f.Missing && f.VerificationStatus == verification));
         var metadataLanguage = (await database.AppSettings.AsNoTracking().SingleAsync(cancellationToken)).MetadataLanguage;
         var total = await games.CountAsync(cancellationToken);
+        var offset = ((long)page - 1) * pageSize;
         IOrderedQueryable<Game> OrderBy<TKey>(Expression<Func<Game, TKey>> field) =>
             descending ? games.OrderByDescending(field) : games.OrderBy(field);
         var ordered = sort switch
@@ -71,7 +72,8 @@ public sealed class GamesController(AppDbContext database, MetadataService metad
             "files" => OrderBy(x => x.Files.Count(f => !f.Missing)),
             _ => throw new ArgumentException("Invalid library sort field.")
         };
-        var items = await ordered.ThenBy(x => x.Id).Skip(checked((page - 1) * pageSize)).Take(pageSize)
+        if (offset >= total) return Ok(new { page, pageSize, total, items = Array.Empty<object>() });
+        var items = await ordered.ThenBy(x => x.Id).Skip((int)offset).Take(pageSize)
             .Select(x => new { x.Id,
                 title = x.MetadataTranslations.Where(t => t.Language == metadataLanguage).OrderBy(t => t.Provider == x.Platform.PrimaryMetadataProvider ? 0 : 1)
                     .Select(t => t.Title).FirstOrDefault() ?? x.Title,
@@ -150,7 +152,8 @@ public sealed class GamesController(AppDbContext database, MetadataService metad
     public async Task<IActionResult> Refresh(long id, CancellationToken cancellationToken)
     {
         var game = await database.Games.Include(x => x.MetadataReferences).Include(x => x.MetadataTranslations).Include(x => x.Platform).SingleOrDefaultAsync(x => x.Id == id, cancellationToken) ?? throw new KeyNotFoundException();
-        var reference = game.MetadataReferences.OrderBy(x => x.Provider == game.Platform.PrimaryMetadataProvider ? 0 : 1).FirstOrDefault() ?? throw new InvalidOperationException("No metadata reference.");
+        var reference = game.MetadataReferences.OrderBy(x => x.Provider == game.Platform.PrimaryMetadataProvider ? 0 : 1).FirstOrDefault();
+        if (reference is null) return Conflict(new { code = "MetadataReferenceRequired" });
         var data = await metadata.GetAsync(reference.Provider, reference.ExternalId, game.PlatformId, cancellationToken, refresh: true);
         game.Title = data.Title; game.SortTitle = data.Title; game.Description = data.Description; game.ReleaseYear = data.Year;
         game.ReleaseDateUtc = data.ReleaseDateUtc; game.ReleaseDatePrecision = data.ReleaseDatePrecision;

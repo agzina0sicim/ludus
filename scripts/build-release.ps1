@@ -3,7 +3,8 @@
 param(
     [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[a-zA-Z][a-zA-Z0-9.-]*)?$')]
     [string] $Version = '0.1.0',
-    [switch] $UseExistingDependencies
+    [switch] $UseExistingDependencies,
+    [string] $CoverageDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,6 +16,7 @@ $sourceDirectory = Join-Path $buildRoot 'source'
 $packageDirectory = Join-Path $buildRoot 'packages'
 $outputDirectory = Join-Path $repoRoot "artifacts/releases/v$Version"
 $npmCommand = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
+$publicAssets = Join-Path $repoRoot 'frontend/public'
 
 function Invoke-Checked {
     param([string] $Command, [string[]] $Arguments)
@@ -34,19 +36,41 @@ function Remove-BuildDirectory {
 }
 
 function Copy-SourceTree {
-    param([string] $Directory, [string] $Destination)
+    param([string] $Directory, [string] $Destination, [switch] $IncludeAssets)
+    $includePublicFiles = $IncludeAssets -or $Directory -eq $publicAssets
     [IO.Directory]::CreateDirectory($Destination) | Out-Null
     foreach ($entry in Get-ChildItem -LiteralPath $Directory -Force) {
         if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Source link is not allowed: $($entry.FullName)" }
         if ($entry.PSIsContainer) {
             if ($entry.Name -in @('bin', 'obj', 'node_modules', 'dist', 'wwwroot', 'coverage', 'TestResults', 'test-results', 'playwright-report')) { continue }
-            Copy-SourceTree $entry.FullName (Join-Path $Destination $entry.Name)
+            Copy-SourceTree $entry.FullName (Join-Path $Destination $entry.Name) -IncludeAssets:$includePublicFiles
         }
-        elseif ($entry.Extension -in @('.cs', '.csproj', '.sln', '.ts', '.tsx', '.css', '.html', '.svg', '.md', '.sh', '.ps1', '.yml') -or
+        elseif ($includePublicFiles -or $entry.Extension -in @('.cs', '.csproj', '.sln', '.ts', '.tsx', '.css', '.html', '.svg', '.md', '.sh', '.ps1', '.yml') -or
             $entry.Name -in @('packages.lock.json', 'appsettings.json', 'package.json', 'package-lock.json', 'tsconfig.json', '.prettierrc.json', 'dotnet-tools.json', 'SharpCompress.LICENSE.txt', 'EmptyStream.7z')) {
             Copy-Item -LiteralPath $entry.FullName -Destination $Destination
         }
     }
+}
+
+function Assert-SourceAssets {
+    param([string] $ArchivePath)
+    $required = @(
+        'frontend/public/fonts/bricolage-grotesque-ludus.woff2',
+        'frontend/public/fonts/bricolage-grotesque-OFL.txt'
+    )
+    $required += Get-ChildItem -LiteralPath $publicAssets -File -Recurse -Force | ForEach-Object {
+        [IO.Path]::GetRelativePath($repoRoot, $_.FullName).Replace('\', '/')
+    }
+    $archive = [IO.Compression.ZipFile]::OpenRead($ArchivePath)
+    try {
+        foreach ($asset in ($required | Sort-Object -Unique)) {
+            $entry = $archive.GetEntry($asset)
+            if ($null -eq $entry -or $entry.Length -ne (Get-Item -LiteralPath (Join-Path $repoRoot $asset)).Length) {
+                throw "Source archive does not contain the expected asset: $asset"
+            }
+        }
+    }
+    finally { $archive.Dispose() }
 }
 
 function Test-PublishedApplication {
@@ -123,7 +147,21 @@ try {
     Invoke-Checked $npmCommand @('--prefix', 'frontend', 'test')
     Invoke-Checked $npmCommand @('--prefix', 'frontend', 'run', 'build')
     Invoke-Checked dotnet @('build', 'src/Ludus.sln', '-c', 'Release', '--no-restore', "-p:Version=$Version")
-    Invoke-Checked dotnet @('test', 'src/Ludus.sln', '-c', 'Release', '--no-build', '--no-restore')
+    $testArguments = @('test', 'src/Ludus.sln', '-c', 'Release', '--no-build', '--no-restore')
+    if ($CoverageDirectory) {
+        $testArguments += @('--collect', 'Code Coverage;Format=Cobertura', '--results-directory', $CoverageDirectory)
+    }
+    Invoke-Checked dotnet $testArguments
+    if ($CoverageDirectory) {
+        $coverageReport = Get-ChildItem -LiteralPath $CoverageDirectory -Filter '*.cobertura.xml' -Recurse |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+        if ($null -eq $coverageReport) { throw 'Backend coverage report is missing.' }
+        [xml] $coverage = Get-Content -LiteralPath $coverageReport.FullName -Raw
+        foreach ($package in $coverage.coverage.packages.package | Where-Object name -in @('Ludus.Api', 'Ludus.Application', 'Ludus.Domain', 'Ludus.Infrastructure')) {
+            $lineRate = [double]::Parse($package.'line-rate', [Globalization.CultureInfo]::InvariantCulture)
+            Write-Host ('Backend line coverage {0}: {1:P1}' -f $package.name, $lineRate)
+        }
+    }
     Invoke-Checked dotnet @('publish', 'src/Ludus.Api/Ludus.Api.csproj', '-c', 'Release', '--no-restore', '-o', $publishDirectory, '-p:UseAppHost=false', "-p:Version=$Version")
 
     # Replace only this new publish directory's static files, never the source tree.
@@ -134,7 +172,7 @@ try {
         if (-not (Test-Path -LiteralPath (Join-Path $publishDirectory "runtimes/$rid/native/libe_sqlite3.so"))) { throw "Missing SQLite library for $rid." }
     }
     foreach ($entry in Get-ChildItem -LiteralPath $publishDirectory -Recurse -Force) {
-        if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $entry.Name -match '(?i)(^\.env|\.db(-wal|-shm)?$|\.pfx$|\.pem$|^bootstrap-api-key$|^key-.*\.xml$)') {
+        if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $entry.Name -match '(?i)(^\.env|\.db(-wal|-shm)?$|\.pfx$|\.pem$|^(bootstrap-api-key|account-setup-token)$|^key-.*\.xml$)') {
             throw "Unexpected link or sensitive runtime file in publish output: $($entry.FullName)"
         }
     }
@@ -149,7 +187,9 @@ try {
     foreach ($file in @('.dockerignore', '.editorconfig', '.env.example', '.gitattributes', '.gitignore', 'Directory.Build.props', 'Directory.Packages.props', 'Dockerfile', 'NuGet.Config', 'README.md', 'docker-compose.yml', 'docker-compose.hardlinks.yml', 'global.json', 'install-lxc.sh')) {
         Copy-Item -LiteralPath (Join-Path $repoRoot $file) -Destination $sourceDirectory
     }
-    [IO.Compression.ZipFile]::CreateFromDirectory($sourceDirectory, (Join-Path $packageDirectory "ludus-$Version-source.zip"))
+    $sourceZip = Join-Path $packageDirectory "ludus-$Version-source.zip"
+    [IO.Compression.ZipFile]::CreateFromDirectory($sourceDirectory, $sourceZip)
+    Assert-SourceAssets $sourceZip
     [IO.Compression.ZipFile]::CreateFromDirectory($publishDirectory, (Join-Path $packageDirectory "ludus-$Version-portable.zip"))
     Invoke-Checked tar @('-czf', (Join-Path $packageDirectory "ludus-$Version-portable.tar.gz"), '-C', $publishDirectory, '.')
     $checksums = foreach ($archive in Get-ChildItem -LiteralPath $packageDirectory -File | Sort-Object Name) {

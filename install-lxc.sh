@@ -320,7 +320,7 @@ activate_release() {
         if systemctl is-active --quiet ludus.service && curl --fail --silent --noproxy '*' --max-time 2 "http://127.0.0.1:$port/api/v1/system/status" | grep -qx '{"status":"ok"}'; then
             activating=false
             log "Ready on port $port (bind $bind_address)."
-            log "Bootstrap key, if forms login is disabled: $config_dir/bootstrap-api-key"
+            log "For initial browser setup, read the local token: $config_dir/account-setup-token"
             log 'Manage with systemctl status ludus; inspect logs with journalctl -u ludus.'
             return
         fi

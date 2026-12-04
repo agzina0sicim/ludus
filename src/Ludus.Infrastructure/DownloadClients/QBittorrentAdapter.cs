@@ -64,7 +64,8 @@ public sealed class QBittorrentAdapter(ClientHttp http) : IDownloadClientAdapter
         ClientHttp.RequireSuccess(response);
         if (!(await response.Content.ReadAsStringAsync(cancellationToken)).Trim().Equals("Ok.", StringComparison.OrdinalIgnoreCase))
             throw new DownloadClientException("AddRejected");
-        return (await GetDownloadsAsync(client, cancellationToken)).SingleOrDefault(x => x.Labels.Contains(submissionToken))?.Id;
+        try { return (await GetDownloadsAsync(client, cancellationToken)).FirstOrDefault(x => x.Labels.Contains(submissionToken))?.Id; }
+        catch (DownloadClientException exception) { throw new DownloadClientException(exception.Code, uncertain: true); }
     }
 
     public async Task RemoveAsync(DownloadClient client, string id, bool deleteData, CancellationToken cancellationToken)

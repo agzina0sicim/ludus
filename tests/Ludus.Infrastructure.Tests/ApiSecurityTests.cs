@@ -36,7 +36,8 @@ public sealed class ApiSecurityTests
         using var setup = await browser.PostAsJsonAsync("/api/v1/auth/setup", new
         {
             username = "administrator",
-            password = "correct horse battery staple"
+            password = "correct horse battery staple",
+            setupToken = await ReadSetupTokenAsync(fixture)
         });
         Assert.Equal(HttpStatusCode.NoContent, setup.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/api/v1/games")).StatusCode);
@@ -64,6 +65,43 @@ public sealed class ApiSecurityTests
         Assert.Equal(HttpStatusCode.OK, (await basic.GetAsync("/api/v1/games")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await integration.GetAsync("/api/v1/games")).StatusCode);
     }
+
+    [Fact]
+    public async Task InitialSetupRequiresTheLocalTokenAndConsumesItExactlyOnce()
+    {
+        await using var fixture = new ApiFixture();
+        using var first = fixture.Client();
+        using var second = fixture.Client();
+        await CsrfAsync(first);
+        await CsrfAsync(second);
+        var token = await ReadSetupTokenAsync(fixture);
+
+        Task<HttpResponseMessage> SetAsync(HttpClient client, string? setupToken) =>
+            client.PostAsJsonAsync("/api/v1/auth/setup",
+                new { username = "administrator", password = "a strong setup password", setupToken });
+
+        using var missing = await SetAsync(first, null);
+        using var wrong = await SetAsync(first, new string('z', 64));
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        var responses = await Task.WhenAll(SetAsync(first, token), SetAsync(second, token));
+        using var firstResponse = responses[0];
+        using var secondResponse = responses[1];
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
+        Assert.Single(responses, response => response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.BadRequest);
+
+        using var replay = fixture.Client();
+        await CsrfAsync(replay);
+        using var replayResponse = await SetAsync(replay, token);
+        Assert.Equal(HttpStatusCode.Conflict, replayResponse.StatusCode);
+        Assert.False(File.Exists(SetupTokenPath(fixture)));
+    }
+
+    private static string SetupTokenPath(ApiFixture fixture) =>
+        Path.Combine(fixture.DirectoryPath, "config", "account-setup-token");
+
+    private static Task<string> ReadSetupTokenAsync(ApiFixture fixture) =>
+        File.ReadAllTextAsync(SetupTokenPath(fixture));
 
     [Fact]
     public async Task LegacyApiKeyInstallationRejectsAnonymousBrowserSetupAndKeepsApiKeyAccess()

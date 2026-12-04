@@ -16,31 +16,37 @@ public sealed class TransmissionAdapter(ClientHttp http) : IDownloadClientAdapte
     public async Task<IReadOnlyList<ClientDownload>> GetDownloadsAsync(DownloadClient client, CancellationToken cancellationToken)
     {
         var inventory = await RpcAsync(client, "torrent-get", new { fields = new[] { "hashString", "labels" } }, false, cancellationToken);
-        var ids = inventory.GetProperty("torrents").EnumerateArray().Where(x => ClientHttp.Labels(x, "labels").Contains("ludus"))
-            .Select(x => ClientHttp.Text(x, "hashString")).ToArray();
+        var ids = ClientHttp.Required(inventory, "torrents", JsonValueKind.Array).EnumerateArray()
+            .Where(x => ClientHttp.Labels(x, "labels").Contains("ludus"))
+            .Select(x => ClientHttp.Required(x, "hashString", JsonValueKind.String).GetString()!).ToArray();
         if (ids.Length == 0) return [];
         var details = await RpcAsync(client, "torrent-get", new
         {
             ids, fields = new[] { "hashString", "name", "labels", "status", "totalSize", "sizeWhenDone", "leftUntilDone", "rateDownload", "eta",
                 "downloadDir", "files", "error", "errorString", "isFinished", "metadataPercentComplete" }
         }, false, cancellationToken);
-        return details.GetProperty("torrents").EnumerateArray().Where(x => ClientHttp.Labels(x, "labels").Contains("ludus"))
+        return ClientHttp.Required(details, "torrents", JsonValueKind.Array).EnumerateArray()
+            .Where(x => ClientHttp.Labels(x, "labels").Contains("ludus"))
             .Select(x =>
             {
                 var size = Math.Max(0, ClientHttp.Number(x, "sizeWhenDone"));
                 var remaining = Math.Max(0, ClientHttp.Number(x, "leftUntilDone"));
-                var complete = size > 0 && remaining == 0 && ClientHttp.Decimal(x, "metadataPercentComplete") >= 1 && ClientHttp.Number(x, "status") is not (1 or 2);
+                var status = ClientHttp.Required(x, "status", JsonValueKind.Number);
+                if (!status.TryGetInt32(out var statusCode)) throw new DownloadClientException("InvalidResponse");
+                var complete = size > 0 && remaining == 0 && ClientHttp.Decimal(x, "metadataPercentComplete") >= 1 && statusCode is not (1 or 2);
                 var failure = ClientHttp.Number(x, "error") switch { 1 or 2 when !complete => ClientFailureKind.Temporary, 3 => ClientFailureKind.LocalConfiguration, _ => ClientFailureKind.None };
                 var state = failure != ClientFailureKind.None ? DownloadStatus.Failed : complete ? DownloadStatus.Completed
-                    : ClientHttp.Number(x, "status") == 0 ? DownloadStatus.Paused : DownloadStatus.Downloading;
-                var files = x.GetProperty("files").EnumerateArray().Select(f => ClientHttp.Text(f, "name").Replace('\\', '/')).ToArray();
+                    : statusCode == 0 ? DownloadStatus.Paused : DownloadStatus.Downloading;
+                var files = ClientHttp.Required(x, "files", JsonValueKind.Array).EnumerateArray()
+                    .Select(f => ClientHttp.Required(f, "name", JsonValueKind.String).GetString()!.Replace('\\', '/')).ToArray();
                 var directory = ClientHttp.Text(x, "downloadDir").TrimEnd('/', '\\');
                 var first = files.FirstOrDefault();
                 string? content = null;
                 if (files.Length == 1) content = directory + "/" + first;
                 else if (first?.Contains('/') == true && files.All(f => f.StartsWith(first.Split('/')[0] + "/", StringComparison.Ordinal)))
                     content = directory + "/" + first.Split('/')[0];
-                return new ClientDownload(ClientHttp.Text(x, "hashString"), ClientHttp.Text(x, "name"), state, size, Math.Max(0, size - remaining),
+                return new ClientDownload(ClientHttp.Required(x, "hashString", JsonValueKind.String).GetString()!,
+                    ClientHttp.Text(x, "name"), state, size, Math.Max(0, size - remaining),
                     Math.Max(0, ClientHttp.Number(x, "rateDownload")), ClientHttp.Eta(ClientHttp.Number(x, "eta")), content,
                     ClientHttp.Labels(x, "labels"), failure, failure == ClientFailureKind.None ? null : failure == ClientFailureKind.Temporary ? "TrackerFailure" : "ClientStorageError",
                     complete && ClientHttp.Text(x, "isFinished").Equals("True", StringComparison.OrdinalIgnoreCase));
@@ -54,7 +60,8 @@ public sealed class TransmissionAdapter(ClientHttp http) : IDownloadClientAdapte
         if (ClientHttp.Number(session, "rpc-version") < 17) throw new DownloadClientException("Transmission4Required");
         var result = await RpcAsync(client, "torrent-add", new { filename = sourceUrl, labels = new[] { "ludus", submissionToken }, paused = false }, true, cancellationToken);
         if (result.TryGetProperty("torrent-duplicate", out _)) throw new DownloadClientException("DuplicateTorrent");
-        return result.TryGetProperty("torrent-added", out var torrent) ? ClientHttp.Text(torrent, "hashString") : throw new DownloadClientException("InvalidResponse", true);
+        var torrent = ClientHttp.Required(result, "torrent-added", JsonValueKind.Object, uncertain: true);
+        return ClientHttp.Required(torrent, "hashString", JsonValueKind.String, uncertain: true).GetString();
     }
 
     public async Task RemoveAsync(DownloadClient client, string id, bool deleteData, CancellationToken cancellationToken)
@@ -90,8 +97,9 @@ public sealed class TransmissionAdapter(ClientHttp http) : IDownloadClientAdapte
                 continue;
             }
             var json = await ClientHttp.JsonAsync(response, cancellationToken);
-            if (ClientHttp.Text(json, "result") != "success") throw new DownloadClientException("RpcRejected");
-            return json.GetProperty("arguments").Clone();
+            if (ClientHttp.Required(json, "result", JsonValueKind.String, mutation).GetString() != "success")
+                throw new DownloadClientException("RpcRejected");
+            return ClientHttp.Required(json, "arguments", JsonValueKind.Object, mutation).Clone();
         }
         throw new DownloadClientException("SessionNegotiationFailed");
     }

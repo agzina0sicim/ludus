@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-application_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+application_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 cd -- "$application_dir"
 if [ -r /etc/ludus/ludus.env ]; then
     set -a

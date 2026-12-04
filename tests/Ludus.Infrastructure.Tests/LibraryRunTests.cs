@@ -14,6 +14,31 @@ namespace Ludus.Infrastructure.Tests;
 public sealed class LibraryRunTests
 {
     [Fact]
+    public async Task RunItemsUseIndexedOffsetsAndRetentionRemovesCompanionFiles()
+    {
+        await using var fixture = new TestDatabase();
+        await using var scope = fixture.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<LibraryRuns>();
+        var items = Enumerable.Range(0, 170).Select(i => new LibraryOperationItem(null, $"ゲーム-{i}.nes", "Added", "Test")).ToArray();
+        await service.RecordAppliedAsync(new(Scan: new()), new(items.Length, items.Length, 0, 0, 0, "plan", items));
+        var run = Assert.Single(await service.RecentAsync(10, default));
+        Assert.Equal(items[127..132], await service.ItemsAsync(run.Id, 127, 5, default));
+        Assert.Equal(items[169..170], await service.ItemsAsync(run.Id, 169, 5, default));
+        Assert.Empty(await service.ItemsAsync(run.Id, 170, 5, default));
+
+        var path = Path.Combine(fixture.Paths.ConfigDirectory, "LibraryRuns", run.Id.ToString("N"));
+        File.Delete(path + ".idx");
+        Assert.Equal(items[127..132], await service.ItemsAsync(run.Id, 127, 5, default));
+        Assert.True(File.Exists(path + ".idx"));
+        await service.PruneAsync(run.CreatedAtUtc.AddDays(-30), default);
+        Assert.NotEmpty(await service.RecentAsync(10, default));
+        await service.PruneAsync(run.CreatedAtUtc.AddDays(1), default);
+        Assert.Empty(await service.RecentAsync(10, default));
+        Assert.False(File.Exists(path + ".ndjson"));
+        Assert.False(File.Exists(path + ".idx"));
+    }
+
+    [Fact]
     public async Task ScanPreviewSeparatesScopeAndAssignmentAndRejectsChangedContent()
     {
         await using var fixture = new TestDatabase();

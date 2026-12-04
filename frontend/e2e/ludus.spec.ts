@@ -31,6 +31,8 @@ async function signIn(page: Page) {
   const login = page.getByRole('form', { name: 'Sign in', exact: true });
   await expect(setup.or(login)).toBeVisible();
   if (await setup.isVisible().catch(() => false)) {
+    const setupToken = (await readFile(join(directory!, 'config/account-setup-token'), 'utf8')).trim();
+    await page.getByLabel('Setup token', { exact: true }).fill(setupToken);
     await page.getByLabel('Username', { exact: true }).fill(administrator);
     await page.getByLabel('Password (at least 12 characters)', { exact: true }).fill(administratorPassword);
     await page.getByLabel('Confirm password', { exact: true }).fill(administratorPassword);

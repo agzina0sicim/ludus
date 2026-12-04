@@ -131,7 +131,7 @@ it('shows actual path and reason from a live library run update', async () => {
     });
     expect(screen.getByText('3 entries · Example.nes · Reading File')).toBeVisible();
 });
-it('shows only username and confirmed password for a new instance setup', async () => {
+it('requires a local setup token, username and confirmed password for a new instance', async () => {
     vi.stubGlobal(
         'fetch',
         vi.fn(async () =>
@@ -157,7 +157,8 @@ it('shows only username and confirmed password for a new instance setup', async 
     );
     expect(within(form).getByLabelText('Confirm password')).toHaveAttribute('autocomplete', 'new-password');
     expect(within(form).queryByRole('combobox')).not.toBeInTheDocument();
-    expect(form.querySelectorAll('input')).toHaveLength(3);
+    expect(within(form).getByLabelText('Setup token')).toBeRequired();
+    expect(form.querySelectorAll('input')).toHaveLength(4);
 });
 
 it('does not expose browser account setup for a legacy API-key-only instance', async () => {

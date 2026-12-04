@@ -15,7 +15,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Ludus.Infrastructure.Operations;
 
 public sealed record BackupManifest(int Format, string ApplicationVersion, string SchemaVersion, string DatabaseSha256, Dictionary<string, string> Keys);
-public sealed record PendingRestore(string Directory, string ArchiveSha256);
+public sealed record PendingRestore(string Directory, string ArchiveSha256, bool Applying = false,
+    bool HadDatabase = false, Dictionary<string, string>? NewKeys = null);
 public sealed class BackupGate : IDisposable
 {
     public SemaphoreSlim Semaphore { get; } = new(1, 1);
@@ -153,94 +154,186 @@ public sealed class BackupService(IDbContextFactory<AppDbContext> factory, Ludus
         await gate.Semaphore.WaitAsync(cancellationToken);
         try
         {
-            if (File.Exists(Path.Combine(paths.ConfigDirectory, "restore-pending.json"))) throw new InvalidOperationException("A restore is already pending.");
-            await using var database = await factory.CreateDbContextAsync(cancellationToken);
-            var backup = await database.Backups.AsNoTracking().SingleOrDefaultAsync(x => x.Id == backupId, cancellationToken) ?? throw new KeyNotFoundException();
-            var zip = SafePaths.Within(Path.Combine(paths.ConfigDirectory, "Backups"), backup.RelativePath);
-            if (await HashAsync(zip, cancellationToken) != backup.Sha256) throw new InvalidDataException("Backup checksum mismatch.");
-            var stage = SafePaths.Within(paths.ConfigDirectory, "restore-work/" + Guid.NewGuid().ToString("N"));
-            PrivateDirectory(stage);
+            await downloads.Semaphore.WaitAsync(cancellationToken);
             try
             {
-                using var archive = ZipFile.OpenRead(zip);
-                if (archive.Entries.Count > 4096) throw new InvalidDataException("Too many backup entries.");
-                long total = 0;
-                foreach (var entry in archive.Entries)
-                {
-                    var name = entry.FullName;
-                    if (name != "ludus.db" && name != "manifest.json" && !(name.StartsWith("keys/", StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal) && name.Count(c => c == '/') == 1))
-                        throw new InvalidDataException("Unexpected backup entry.");
-                    var target = SafePaths.Within(stage, name);
-                    var limit = name == "ludus.db" ? 8L * 1024 * 1024 * 1024 : 1024 * 1024;
-                    if (entry.Length > limit || (total += entry.Length) > 9L * 1024 * 1024 * 1024) throw new InvalidDataException("Backup size limit exceeded.");
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    await using var input = entry.Open();
-                    await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                    var buffer = new byte[131072]; long written = 0; int read;
-                    while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
-                    {
-                        if ((written += read) > limit || written > entry.Length) throw new InvalidDataException("Backup expansion limit exceeded.");
-                        await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                    }
-                    if (written != entry.Length) throw new InvalidDataException("Truncated backup.");
-                }
-                await ValidateAsync(stage, backup.SchemaVersion, cancellationToken);
-                await AtomicFiles.WriteJsonAsync(Path.Combine(paths.ConfigDirectory, "restore-pending.json"), new PendingRestore(stage, backup.Sha256), cancellationToken);
+                using var importLease = await imports.ForAllRootsAsync(cancellationToken);
+                await StageRestoreCoreAsync(backupId, cancellationToken);
             }
-            catch { SafePaths.DeleteOwnedTree(Path.Combine(paths.ConfigDirectory, "restore-work"), stage); throw; }
+            finally { downloads.Semaphore.Release(); }
         }
         finally { gate.Semaphore.Release(); }
     }
 
-    public static async Task ApplyPendingAsync(LudusPaths paths, CancellationToken cancellationToken)
+    private async Task StageRestoreCoreAsync(long backupId, CancellationToken cancellationToken)
     {
-        var marker = Path.Combine(paths.ConfigDirectory, "restore-pending.json");
-        if (!File.Exists(marker)) return;
-        SafePaths.RejectLinks(marker);
-        var pending = JsonSerializer.Deserialize<PendingRestore>(await File.ReadAllTextAsync(marker, cancellationToken)) ?? throw new InvalidDataException("Invalid restore marker.");
-        if (!SafePaths.IsWithin(Path.Combine(paths.ConfigDirectory, "restore-work"), pending.Directory)) throw new InvalidDataException("Invalid restore directory.");
-        var manifest = await ValidateAsync(pending.Directory, null, cancellationToken);
-        var rollback = SafePaths.Within(paths.ConfigDirectory, "restore-previous/" + Path.GetFileName(pending.Directory));
-        PrivateDirectory(rollback);
-        SqliteConnection.ClearAllPools();
-        var journals = SafePaths.Within(paths.ConfigDirectory, "Imports");
-        var previousJournals = SafePaths.Within(rollback, "Imports");
-        if (Directory.Exists(journals) && !Directory.Exists(previousJournals))
+        if (File.Exists(Path.Combine(paths.ConfigDirectory, "restore-pending.json"))) throw new ImportException("RestorePending", false);
+        await using var database = await factory.CreateDbContextAsync(cancellationToken);
+        var backup = await database.Backups.AsNoTracking().SingleOrDefaultAsync(x => x.Id == backupId, cancellationToken) ?? throw new KeyNotFoundException();
+        var zip = SafePaths.Within(Path.Combine(paths.ConfigDirectory, "Backups"), backup.RelativePath);
+        if (await HashAsync(zip, cancellationToken) != backup.Sha256) throw new InvalidDataException("Backup checksum mismatch.");
+        var stage = SafePaths.Within(paths.ConfigDirectory, "restore-work/" + Guid.NewGuid().ToString("N"));
+        PrivateDirectory(stage);
+        try
         {
-            SafePaths.EnumerateFiles(journals, 1000000);
-            Directory.Move(journals, previousJournals);
+            using var archive = ZipFile.OpenRead(zip);
+            if (archive.Entries.Count > 4096) throw new InvalidDataException("Too many backup entries.");
+            long total = 0;
+            foreach (var entry in archive.Entries)
+            {
+                var name = entry.FullName;
+                if (name != "ludus.db" && name != "manifest.json" && !(name.StartsWith("keys/", StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal) && name.Count(c => c == '/') == 1))
+                    throw new InvalidDataException("Unexpected backup entry.");
+                var target = SafePaths.Within(stage, name);
+                var limit = name == "ludus.db" ? 8L * 1024 * 1024 * 1024 : 1024 * 1024;
+                if (entry.Length > limit || (total += entry.Length) > 9L * 1024 * 1024 * 1024) throw new InvalidDataException("Backup size limit exceeded.");
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                await using var input = entry.Open();
+                await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                var buffer = new byte[131072]; long written = 0; int read;
+                while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
+                {
+                    if ((written += read) > limit || written > entry.Length) throw new InvalidDataException("Backup expansion limit exceeded.");
+                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                }
+                if (written != entry.Length) throw new InvalidDataException("Truncated backup.");
+            }
+            var manifest = await ValidateAsync(stage, backup.SchemaVersion, cancellationToken);
+            await CheckKeyConflictsAsync(paths, manifest, cancellationToken);
+            await AtomicFiles.WriteJsonAsync(Path.Combine(paths.ConfigDirectory, "restore-pending.json"), new PendingRestore(stage, backup.Sha256), cancellationToken);
         }
-        foreach (var suffix in new[] { "", "-wal", "-shm" })
-        {
-            var current = paths.DatabasePath + suffix;
-            var old = Path.Combine(rollback, "ludus.db" + suffix);
-            if (File.Exists(current) && !File.Exists(old)) File.Copy(current, old);
-        }
-        foreach (var key in manifest.Keys.Keys)
-        {
-            var source = SafePaths.Within(pending.Directory, key);
-            var target = SafePaths.Within(paths.ConfigDirectory, key);
-            if (File.Exists(target) && await HashAsync(target, cancellationToken) != manifest.Keys[key]) throw new InvalidDataException("Data protection key collision.");
-            if (!File.Exists(target)) File.Copy(source, target);
-            ProtectFile(target);
-        }
-        var incoming = paths.DatabasePath + ".restore";
-        File.Copy(Path.Combine(pending.Directory, "ludus.db"), incoming, true);
-        File.Delete(paths.DatabasePath + "-wal"); File.Delete(paths.DatabasePath + "-shm");
-        File.Move(incoming, paths.DatabasePath, true);
-        ProtectFile(paths.DatabasePath);
-        await using (var restored = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = paths.DatabasePath, Pooling = false }.ToString()))
-        {
-            await restored.OpenAsync(cancellationToken);
-            using var invalidate = restored.CreateCommand();
-            invalidate.CommandText = "UPDATE SecuritySettings SET SessionVersion = $session, Version = $version WHERE Id = 1";
-            invalidate.Parameters.AddWithValue("$session", Guid.NewGuid().ToString().ToUpperInvariant());
-            invalidate.Parameters.AddWithValue("$version", Guid.NewGuid().ToString().ToUpperInvariant());
-            await invalidate.ExecuteNonQueryAsync(cancellationToken);
-        }
-        File.Delete(marker);
-        SafePaths.DeleteOwnedTree(Path.Combine(paths.ConfigDirectory, "restore-work"), pending.Directory);
+        catch { SafePaths.DeleteOwnedTree(Path.Combine(paths.ConfigDirectory, "restore-work"), stage); throw; }
     }
+
+    public static async Task<string?> ApplyPendingAsync(LudusPaths paths, CancellationToken cancellationToken)
+    {
+        var marker = SafePaths.Within(paths.ConfigDirectory, "restore-pending.json");
+        if (!File.Exists(marker)) return null;
+        var work = SafePaths.Within(paths.ConfigDirectory, "restore-work");
+        var journals = SafePaths.Within(paths.ConfigDirectory, "Imports");
+        PendingRestore? pending = null;
+        string? rollback = null;
+        string? outcome = null;
+        try
+        {
+            pending = JsonSerializer.Deserialize<PendingRestore>(await File.ReadAllTextAsync(marker, cancellationToken))
+                ?? throw new InvalidDataException("Invalid restore marker.");
+            if (!SafePaths.IsWithin(work, pending.Directory)
+                || !SafePaths.EqualsPath(Path.GetDirectoryName(pending.Directory)!, work))
+                throw new InvalidDataException("Invalid restore directory.");
+            rollback = SafePaths.Within(paths.ConfigDirectory, "restore-previous/" + Path.GetFileName(pending.Directory));
+            if (pending.Applying)
+            {
+                await RollbackAsync(paths, pending, journals, rollback);
+                outcome = "RestoreInterrupted";
+            }
+            else
+            {
+                var manifest = await ValidateAsync(pending.Directory, null, cancellationToken);
+                var newKeys = await CheckKeyConflictsAsync(paths, manifest, cancellationToken);
+                var candidate = await PrepareCandidateAsync(paths, pending.Directory, cancellationToken);
+                if (Directory.Exists(journals)) SafePaths.EnumerateFiles(journals, 1000000);
+                var previousJournals = SafePaths.Within(rollback, "Imports");
+                if (Directory.Exists(previousJournals)) throw new InvalidDataException("Restore rollback already exists.");
+                PrivateDirectory(rollback);
+                SqliteConnection.ClearAllPools();
+                var applying = pending with { Applying = true, HadDatabase = File.Exists(paths.DatabasePath), NewKeys = newKeys };
+                if (applying.HadDatabase)
+                    await CopyDatabaseAsync(paths.DatabasePath, SafePaths.Within(rollback, "ludus.db"), cancellationToken);
+                await AtomicFiles.WriteJsonAsync(marker, applying, cancellationToken);
+                pending = applying;
+                foreach (var key in newKeys.Keys)
+                {
+                    var target = SafePaths.Within(paths.ConfigDirectory, key);
+                    await new AtomicFiles().CopyAsync(SafePaths.Within(pending.Directory, key), target, cancellationToken);
+                    ProtectFile(target);
+                }
+                if (Directory.Exists(journals)) Directory.Move(journals, previousJournals);
+                await CopyDatabaseAsync(candidate, paths.DatabasePath, cancellationToken);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ImportException
+            or SqliteException or CryptographicException or JsonException or InvalidOperationException or ArgumentException or OperationCanceledException)
+        {
+            if (pending is { Applying: true } && rollback is not null)
+                await RollbackAsync(paths, pending, journals, rollback);
+            outcome = exception.GetType().Name;
+        }
+
+        File.Delete(marker);
+        if (outcome is null && pending is not null)
+        {
+            try { SafePaths.DeleteOwnedTree(work, pending.Directory); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ImportException)
+            { outcome = "RestoreWorkCleanupFailed"; }
+        }
+        return outcome;
+    }
+
+    private static async Task<Dictionary<string, string>> CheckKeyConflictsAsync(
+        LudusPaths paths, BackupManifest manifest, CancellationToken cancellationToken)
+    {
+        var newKeys = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var key in manifest.Keys)
+        {
+            var target = SafePaths.Within(paths.ConfigDirectory, key.Key);
+            if (!File.Exists(target)) newKeys.Add(key.Key, key.Value);
+            else if (await HashAsync(target, cancellationToken) != key.Value)
+                throw new InvalidDataException("Data protection key collision.");
+        }
+        return newKeys;
+    }
+
+    private static async Task<string> PrepareCandidateAsync(LudusPaths paths, string stage, CancellationToken cancellationToken)
+    {
+        var candidate = SafePaths.Within(stage, "candidate.db");
+        await CopyDatabaseAsync(SafePaths.Within(stage, "ludus.db"), candidate, cancellationToken);
+        await using var connection = OpenDatabase(candidate, SqliteOpenMode.ReadWrite);
+        await connection.OpenAsync(cancellationToken);
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        await using var database = new AppDbContext(options);
+        var provider = DataProtectionProvider.Create(new DirectoryInfo(SafePaths.Within(stage, "keys")),
+            builder => builder.SetApplicationName("Ludus"));
+        var secrets = new Security.DataProtectionSecretProtector(provider);
+        var initializer = new DatabaseInitializer(database, new DatabaseSeeder(database, secrets, paths with { ConfigDirectory = stage }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DatabaseInitializer>.Instance);
+        await initializer.InitializeAsync(cancellationToken);
+        var settings = await database.SecuritySettings.SingleAsync(cancellationToken);
+        settings.SessionVersion = Guid.NewGuid();
+        await database.SaveChangesAsync(cancellationToken);
+        return candidate;
+    }
+
+    private static async Task RollbackAsync(LudusPaths paths, PendingRestore pending, string journals, string rollback)
+    {
+        if (pending.HadDatabase)
+            await CopyDatabaseAsync(SafePaths.Within(rollback, "ludus.db"), paths.DatabasePath, CancellationToken.None);
+        else
+            foreach (var suffix in new[] { "-wal", "-shm", "" }) File.Delete(paths.DatabasePath + suffix);
+        var previousJournals = SafePaths.Within(rollback, "Imports");
+        if (Directory.Exists(previousJournals)) Directory.Move(previousJournals, journals);
+        foreach (var key in pending.NewKeys ?? [])
+        {
+            var target = SafePaths.Within(paths.ConfigDirectory, key.Key);
+            if (File.Exists(target) && await HashAsync(target, CancellationToken.None) == key.Value)
+                File.Delete(target);
+        }
+    }
+
+    private static async Task CopyDatabaseAsync(string source, string destination, CancellationToken cancellationToken)
+    {
+        SafePaths.RejectLinks(source);
+        SafePaths.RejectLinks(destination);
+        await using var input = OpenDatabase(source, SqliteOpenMode.ReadOnly);
+        await using var output = OpenDatabase(destination, SqliteOpenMode.ReadWriteCreate);
+        await input.OpenAsync(cancellationToken);
+        await output.OpenAsync(cancellationToken);
+        ProtectFile(destination);
+        input.BackupDatabase(output);
+    }
+
+    private static SqliteConnection OpenDatabase(string path, SqliteOpenMode mode) => new(
+        new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false }.ToString());
 
     private static async Task<BackupManifest> ValidateAsync(string directory, string? expectedSchema, CancellationToken cancellationToken)
     {

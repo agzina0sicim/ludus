@@ -1,25 +1,25 @@
-using Ludus.Application.Security;
+using Ludus.Application.Downloads;
 using Ludus.Application.Indexers;
+using Ludus.Application.Metadata;
 using Ludus.Application.Profiles;
 using Ludus.Application.Releases;
+using Ludus.Application.Security;
 using Ludus.Application.Verification;
-using Ludus.Infrastructure.Indexers;
-using Ludus.Infrastructure.Verification;
 using Ludus.Infrastructure.Configuration;
-using Ludus.Infrastructure.Persistence;
-using Ludus.Infrastructure.Security;
-using Microsoft.AspNetCore.DataProtection;
-using Microsoft.Extensions.DependencyInjection;
-using Ludus.Application.Downloads;
 using Ludus.Infrastructure.DownloadClients;
 using Ludus.Infrastructure.Downloads;
 using Ludus.Infrastructure.Imports;
-using Ludus.Infrastructure.Notifications;
-using Ludus.Infrastructure.Workers;
-using Ludus.Application.Metadata;
-using Ludus.Infrastructure.Metadata;
+using Ludus.Infrastructure.Indexers;
 using Ludus.Infrastructure.Library;
+using Ludus.Infrastructure.Metadata;
+using Ludus.Infrastructure.Notifications;
 using Ludus.Infrastructure.Operations;
+using Ludus.Infrastructure.Persistence;
+using Ludus.Infrastructure.Security;
+using Ludus.Infrastructure.Verification;
+using Ludus.Infrastructure.Workers;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Ludus.Infrastructure;
 
@@ -98,6 +98,7 @@ public static class DependencyInjection
         services.AddSingleton<RemotePathResolver>();
         services.AddSingleton<ImportPlanner>();
         services.AddSingleton<ImportGate>();
+        services.AddSingleton<RecyclingRegistry>();
         services.AddSingleton<DownloadGate>();
         services.AddScoped<ImportService>();
         services.AddScoped<DownloadCoordinator>();

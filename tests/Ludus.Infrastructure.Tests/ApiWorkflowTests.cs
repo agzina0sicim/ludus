@@ -10,6 +10,20 @@ namespace Ludus.Infrastructure.Tests;
 
 public sealed class ApiWorkflowTests
 {
+    [Theory]
+    [InlineData("games")]
+    [InlineData("activity/history")]
+    public async Task OutOfRangePagesReturnEmptyResults(string endpoint)
+    {
+        await using var fixture = new ApiFixture();
+        using var client = await fixture.AuthorizedClientAsync();
+        using var response = await client.GetAsync($"/api/v1/{endpoint}?page={int.MaxValue}&pageSize=200");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(int.MaxValue, body.GetProperty("page").GetInt32());
+        Assert.Empty(body.GetProperty("items").EnumerateArray());
+    }
+
     [Fact]
     public async Task GamesProfilesAndPlatformMonitoringRoundTripThroughTheApi()
     {

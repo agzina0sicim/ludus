@@ -62,7 +62,6 @@ public sealed class DatabaseSeeder(AppDbContext database, ISecretProtector secre
 
     private void DeleteObsoleteAccountArtifacts()
     {
-        File.Delete(Path.Combine(paths.ConfigDirectory, "account-setup-token"));
         File.Delete(Path.Combine(paths.ConfigDirectory, "reset-account"));
     }
 

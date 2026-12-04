@@ -1,6 +1,6 @@
 using Ludus.Domain.Common;
-using Ludus.Infrastructure.Library;
 using Ludus.Infrastructure.Imports;
+using Ludus.Infrastructure.Library;
 using Ludus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

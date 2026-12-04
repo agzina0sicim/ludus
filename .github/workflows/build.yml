@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
@@ -38,11 +38,14 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Validate LXC installer
+      - name: Validate shell scripts and LXC installer
         run: |
-          bash -n install-lxc.sh
+          scripts=(install-lxc.sh tests/deployment/install-lxc-tests.sh docker/entrypoint.sh scripts/ludus-launcher.sh)
+          for script in "${scripts[@]}"; do
+            bash -n "$script"
+          done
           bash tests/deployment/install-lxc-tests.sh
-          shellcheck install-lxc.sh tests/deployment/install-lxc-tests.sh
+          shellcheck "${scripts[@]}"
       - name: Build, test, smoke-test and package
         shell: pwsh
         env:
@@ -53,7 +56,48 @@ jobs:
           $version = (Get-Content frontend/package.json -Raw | ConvertFrom-Json).version
           if ($env:INPUT_VERSION) { $version = $env:INPUT_VERSION }
           if ($env:REF_TYPE -eq 'tag') { $version = $env:REF_NAME -replace '^v', '' }
-          ./scripts/build-release.ps1 -Version $version
+          ./scripts/build-release.ps1 -Version $version -CoverageDirectory (Join-Path $env:RUNNER_TEMP 'ludus-coverage')
+      - name: Verify frontend and C# style
+        run: |
+          npm --prefix frontend run format:check
+          dotnet format style src/Ludus.sln --verify-no-changes --no-restore --severity warn
+      - name: Browser smoke test
+        run: |
+          npm --prefix frontend exec -- playwright install --with-deps chromium
+          export LUDUS_E2E_DIRECTORY="$RUNNER_TEMP/ludus-browser"
+          export LUDUS_E2E_URL=http://127.0.0.1:18080
+          export LUDUS_E2E_BROWSER=chromium
+          export ASPNETCORE_ENVIRONMENT=Production
+          export ASPNETCORE_WEBROOT="$GITHUB_WORKSPACE/frontend/dist"
+          export Ludus__ConfigDirectory="$LUDUS_E2E_DIRECTORY/config"
+          export Ludus__DownloadDirectory="$LUDUS_E2E_DIRECTORY/downloads"
+          export Ludus__RomDirectory="$LUDUS_E2E_DIRECTORY/roms"
+          mkdir -p "$Ludus__DownloadDirectory" "$Ludus__RomDirectory"
+          dotnet src/Ludus.Api/bin/Release/net10.0/Ludus.Api.dll --urls "$LUDUS_E2E_URL" > "$LUDUS_E2E_DIRECTORY/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 --max-time 2 "$LUDUS_E2E_URL/api/v1/system/status"
+          npm --prefix frontend run test:e2e -- --grep 'production library, DAT scan|CSP enables inline annotation styles'
+      - name: Smoke-test Docker Compose startup
+        run: |
+          export LUDUS_CONFIG_PATH="$RUNNER_TEMP/ludus-docker/config"
+          export LUDUS_DOWNLOADS_PATH="$RUNNER_TEMP/ludus-docker/downloads"
+          export LUDUS_ROMS_PATH="$RUNNER_TEMP/ludus-docker/roms"
+          export LUDUS_PORT=18090
+          export PUID PGID
+          PUID=$(id -u)
+          PGID=$(id -g)
+          mkdir -p "$LUDUS_CONFIG_PATH" "$LUDUS_DOWNLOADS_PATH" "$LUDUS_ROMS_PATH"
+          trap 'docker compose --project-name ludus-ci down --remove-orphans' EXIT
+          docker compose --project-name ludus-ci up --build --wait --wait-timeout 180
+          curl --fail --silent --show-error http://127.0.0.1:18090/api/v1/system/status
+          curl --fail --silent --show-error --output /dev/null http://127.0.0.1:18090/
+      - name: Upload backend coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: ludus-backend-coverage
+          path: ${{ runner.temp }}/ludus-coverage/**/*.cobertura.xml
+          if-no-files-found: error
       - name: Upload release files
         uses: actions/upload-artifact@v4
         with:

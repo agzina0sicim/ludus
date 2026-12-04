@@ -1,10 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Ludus.Application.Security;
+using Ludus.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
-using Ludus.Application.Security;
-using Ludus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -34,7 +34,10 @@ public sealed class ApiStartupTests
             Assert.True(response.Headers.CacheControl!.NoStore);
             Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
             Assert.True(File.Exists(Path.Combine(directory, "config", "ludus.db")));
-            Assert.False(File.Exists(Path.Combine(directory, "config", "account-setup-token")));
+            var tokenPath = Path.Combine(directory, "config", "account-setup-token");
+            Assert.Matches("^[0-9a-f]{64}$", await File.ReadAllTextAsync(tokenPath));
+            if (!OperatingSystem.IsWindows())
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(tokenPath));
             Assert.False(File.Exists(Path.Combine(directory, "config", "reset-account")));
             using var negotiate = await client.PostAsync("/hubs/activity/negotiate?negotiateVersion=1", null);
             Assert.Equal(HttpStatusCode.Unauthorized, negotiate.StatusCode);

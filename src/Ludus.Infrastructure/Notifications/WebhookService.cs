@@ -23,11 +23,12 @@ public sealed class WebhookService(IDbContextFactory<AppDbContext> databaseFacto
     {
         await using var database = await databaseFactory.CreateDbContextAsync(cancellationToken);
         var now = DateTime.UtcNow;
-        var pending = await database.WebhookDeliveries.Include(x => x.Webhook).Where(x => x.CompletedAtUtc == null && x.NextAttemptAtUtc <= now && x.Attempts < 10)
-            .OrderBy(x => x.NextAttemptAtUtc).Take(50).ToListAsync(cancellationToken);
+        // Disabling a webhook pauses its pending deliveries until it is re-enabled.
+        var pending = await database.WebhookDeliveries.Include(x => x.Webhook)
+            .Where(x => x.Webhook.Enabled && x.CompletedAtUtc == null && x.NextAttemptAtUtc <= now && x.Attempts < 10)
+            .OrderBy(x => x.NextAttemptAtUtc).ThenBy(x => x.Id).Take(50).ToListAsync(cancellationToken);
         foreach (var item in pending)
         {
-            if (!item.Webhook.Enabled) continue;
             item.Attempts++;
             try
             {

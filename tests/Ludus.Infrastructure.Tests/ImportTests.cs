@@ -1,14 +1,15 @@
 using System.IO.Compression;
+using System.Text.Json;
+using Ludus.Application.Verification;
 using Ludus.Domain.Activity;
 using Ludus.Domain.Common;
 using Ludus.Domain.Configuration;
 using Ludus.Domain.Integrations;
 using Ludus.Domain.Library;
 using Ludus.Infrastructure.Imports;
-using Ludus.Infrastructure.Verification;
 using Ludus.Infrastructure.Persistence;
-using Ludus.Application.Verification;
-using System.Text.Json;
+using Ludus.Infrastructure.Verification;
+using Ludus.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,6 +17,19 @@ namespace Ludus.Infrastructure.Tests;
 
 public sealed class ImportTests
 {
+    [Fact]
+    public void PathContainmentHandlesTheNativeRootAndSeparatesEqualityFromContainment()
+    {
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        var roms = Path.Combine(root, "roms");
+        Assert.True(SafePaths.IsWithin(root, roms));
+        Assert.True(SafePaths.IsWithin(roms, Path.Combine(roms, "game.nes")));
+        Assert.False(SafePaths.IsWithin(roms, Path.Combine(root, "roms2", "game.nes")));
+        Assert.False(SafePaths.IsWithin(root, root));
+        Assert.False(SafePaths.IsWithin(roms, roms + Path.DirectorySeparatorChar));
+        Assert.True(SafePaths.Overlaps(roms, roms + Path.DirectorySeparatorChar));
+    }
+
     [Fact]
     public void FreeSpaceCheckAcceptsNewPathsOnTheRootFileSystem()
     {
@@ -76,12 +90,31 @@ public sealed class ImportTests
         await importer.ImportAsync(upgrade.Id, second, default);
         database.ChangeTracker.Clear();
         Assert.Equal(100, (await database.GameFiles.SingleAsync()).Score);
-        Assert.Equal("first rom", await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(fixture.Paths.RecyclingDirectory, "*", SearchOption.AllDirectories))));
+        var recycled = Assert.Single(Directory.GetFiles(fixture.Paths.RecyclingDirectory, "*", SearchOption.AllDirectories));
+        Assert.Equal("first rom", await File.ReadAllTextAsync(recycled));
         Assert.True(File.Exists(first));
         Assert.True(File.Exists(second));
         Assert.Equal(2, await database.History.CountAsync());
         Assert.Equal(HistoryEvent.Upgraded, (await database.History.OrderBy(x => x.Id).LastAsync()).Event);
         Assert.Empty(Directory.GetFiles(Path.Combine(fixture.Paths.ConfigDirectory, "Imports")));
+
+        var unregisteredFolder = Path.Combine(fixture.Paths.RecyclingDirectory, upgrade.Id.ToString());
+        Directory.CreateDirectory(unregisteredFolder);
+        var foreignFile = Path.Combine(unregisteredFolder, "keep.txt");
+        await File.WriteAllTextAsync(foreignFile, "belongs to someone else");
+        var unregisteredManagedFolder = Path.Combine(RecyclingRegistry.ManagedRoot(fixture.Paths.RecyclingDirectory), download.Id.ToString());
+        Directory.CreateDirectory(unregisteredManagedFolder);
+        var foreignManagedFile = Path.Combine(unregisteredManagedFolder, "keep.txt");
+        await File.WriteAllTextAsync(foreignManagedFile, "has no registration");
+        var imported = await database.Downloads.SingleAsync(x => x.Id == upgrade.Id);
+        imported.ImportedAtUtc = DateTime.UtcNow.AddDays(-30);
+        (await database.Downloads.SingleAsync(x => x.Id == download.Id)).ImportedAtUtc = imported.ImportedAtUtc;
+        await database.SaveChangesAsync();
+        var cleanup = scope.ServiceProvider.GetServices<IAutomationTask>().Single(x => x.Kind == TaskKind.RecyclingCleanup);
+        await cleanup.RunAsync(default);
+        Assert.False(File.Exists(recycled));
+        Assert.Equal("belongs to someone else", await File.ReadAllTextAsync(foreignFile));
+        Assert.Equal("has no registration", await File.ReadAllTextAsync(foreignManagedFile));
     }
 
     [Fact]
@@ -295,8 +328,10 @@ public sealed class ImportTests
         Assert.NotEmpty(Directory.GetFiles(destination, "*", SearchOption.AllDirectories));
     }
 
-    [Fact]
-    public async Task RecoveryDoesNotDeletePublishedReplacementWithIdenticalHash()
+    [Theory]
+    [InlineData(DownloadStatus.Completed)]
+    [InlineData(DownloadStatus.Importing)]
+    public async Task RecoveryDoesNotDeletePublishedReplacementWithIdenticalHash(DownloadStatus status)
     {
         await using var fixture = new TestDatabase();
         await fixture.InitializeAsync();
@@ -312,7 +347,7 @@ public sealed class ImportTests
         database.ChangeTracker.Clear();
         var old = await database.GameFiles.SingleAsync();
         var upgrade = new TrackedDownload { GameId = download.GameId, DownloadClientId = download.DownloadClientId, DownloadId = "recovery",
-            ReleaseGuid = "recovery", ReleaseFingerprint = "recovery", ReleaseTitle = "Example (Europe)", Status = DownloadStatus.Importing };
+            ReleaseGuid = "recovery", ReleaseFingerprint = "recovery", ReleaseTitle = "Example (Europe)", Status = status };
         database.Downloads.Add(upgrade);
         await database.SaveChangesAsync();
         var stage = Path.Combine(fixture.Paths.RomDirectory, ".ludus-staging", "recovery");

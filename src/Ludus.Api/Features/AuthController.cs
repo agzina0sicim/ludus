@@ -18,13 +18,13 @@ namespace Ludus.Api.Features;
 
 public sealed record LoginRequest([Required, MaxLength(128)] string Username, [Required, MaxLength(1024)] string Password);
 public sealed record AccountSetupRequest([Required, MaxLength(128)] string Username,
-    [Required, MinLength(12), MaxLength(1024)] string Password);
+    [Required, MinLength(12), MaxLength(1024)] string Password, [MaxLength(64)] string? SetupToken);
 public sealed record SecurityRequest(AuthenticationMethod AuthenticationMethod, [Required, MaxLength(128)] string Username, [MaxLength(1024)] string? Password,
     bool TrustForwardedHeaders, [Range(1, 10)] int ForwardLimit, [MaxLength(32)] string[] TrustedProxyNetworks);
 
 [ApiController, Route("api/v1/auth")]
 public sealed class AuthController(AppDbContext database, ISecretProtector secrets, IAntiforgery antiforgery,
-    AccountManager accounts, LudusPaths paths) : ControllerBase
+    AccountManager accounts, LudusPaths paths, AccountSetupToken setupToken, ILogger<AuthController> logger) : ControllerBase
 {
     [HttpGet("csrf"), AllowAnonymous]
     public IActionResult Csrf()
@@ -73,10 +73,20 @@ public sealed class AuthController(AppDbContext database, ISecretProtector secre
         if (settings.AccountSetupMode != AccountSetupMode.NewInstance)
             return Conflict(new { code = "AccountSetupUnavailable" });
         if (string.IsNullOrWhiteSpace(request.Username)) return BadRequest(new { code = "CredentialsRequired" });
+        if (!await setupToken.MatchesAsync(request.SetupToken, cancellationToken))
+            return BadRequest(new { code = "InvalidSetupToken" });
         var sessionVersion = await accounts.SetCredentialsAsync(
             request.Username, request.Password, AccountSetupMode.NewInstance, cancellationToken);
         if (sessionVersion is null) return Conflict(new { code = "AccountSetupUnavailable" });
-        System.IO.File.Delete(Path.Combine(paths.ConfigDirectory, "bootstrap-api-key"));
+        try
+        {
+            setupToken.Delete();
+            System.IO.File.Delete(Path.Combine(paths.ConfigDirectory, "bootstrap-api-key"));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("Could not remove local bootstrap files after account setup ({ErrorType}).", exception.GetType().Name);
+        }
         await HttpContext.SignInAsync(ApiAuthentication.CookieScheme, ApiAuthentication.Principal(sessionVersion.Value, "Password"),
             new AuthenticationProperties { IsPersistent = false, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(12) });
         return NoContent();

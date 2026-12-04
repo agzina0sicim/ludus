@@ -10,6 +10,24 @@ namespace Ludus.Infrastructure.Tests;
 
 public sealed class DownloadClientTests
 {
+    [Theory]
+    [InlineData(DownloadClientKind.Sabnzbd, "null")]
+    [InlineData(DownloadClientKind.Sabnzbd, "{\"queue\":{\"slots\":null}}")]
+    [InlineData(DownloadClientKind.Sabnzbd, "{\"queue\":{\"slots\":[{\"cat\":\"ludus\"}]}}")]
+    [InlineData(DownloadClientKind.Transmission, "{\"result\":\"success\"}")]
+    [InlineData(DownloadClientKind.Transmission, "{\"result\":\"success\",\"arguments\":{\"torrents\":{}}}")]
+    [InlineData(DownloadClientKind.Transmission, "{\"result\":\"success\",\"arguments\":{\"torrents\":[{\"labels\":[null]}]}}")]
+    public async Task AdapterRejectsMalformedInventoryAsProtocolError(DownloadClientKind kind, string payload)
+    {
+        await using var fixture = new TestDatabase();
+        using var handler = new Handler(_ => Task.FromResult(Json(payload)));
+        var http = new ClientHttp(new Factory(handler), fixture.Secrets);
+        IDownloadClientAdapter adapter = kind == DownloadClientKind.Transmission
+            ? new TransmissionAdapter(http) : new SabnzbdAdapter(http);
+        var error = await Assert.ThrowsAsync<DownloadClientException>(() => adapter.GetDownloadsAsync(Client(kind), default));
+        Assert.Equal("InvalidResponse", error.Code);
+    }
+
     [Fact]
     public async Task QBittorrentFiltersCategoryAndCannotDeleteForeignTorrent()
     {

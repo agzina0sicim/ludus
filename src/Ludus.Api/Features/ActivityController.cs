@@ -4,6 +4,7 @@ using Ludus.Domain.Activity;
 using Ludus.Domain.Common;
 using Ludus.Domain.Library;
 using Ludus.Infrastructure.Downloads;
+using Ludus.Infrastructure.Imports;
 using Ludus.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,7 @@ namespace Ludus.Api.Features;
 
 [ApiController, Route("api/v1/activity")]
 public sealed class ActivityController(AppDbContext database, IEnumerable<IDownloadClientAdapter> clients, DownloadGate gate,
-    DownloadCoordinator coordinator) : ControllerBase
+    DownloadCoordinator coordinator, ImportService importer) : ControllerBase
 {
     [HttpGet("queue")]
     public async Task<IActionResult> Queue(CancellationToken cancellationToken) => Ok(await database.Downloads.AsNoTracking()
@@ -30,8 +31,11 @@ public sealed class ActivityController(AppDbContext database, IEnumerable<IDownl
         [FromQuery, Range(1, 200)] int pageSize = 50, CancellationToken cancellationToken = default)
     {
         var query = database.History.AsNoTracking().Where(x => gameId == null || x.GameId == gameId);
-        return Ok(new { total = await query.CountAsync(cancellationToken), page, pageSize,
-            items = await query.OrderByDescending(x => x.Id).Skip(checked((page - 1) * pageSize)).Take(pageSize)
+        var total = await query.CountAsync(cancellationToken);
+        var offset = ((long)page - 1) * pageSize;
+        if (offset >= total) return Ok(new { total, page, pageSize, items = Array.Empty<object>() });
+        return Ok(new { total, page, pageSize,
+            items = await query.OrderByDescending(x => x.Id).Skip((int)offset).Take(pageSize)
                 .Select(x => new { x.Id, x.GameId, x.DownloadId, x.GameTitle, x.ReleaseTitle, x.Event, x.ContentKind, x.Score, x.Message, x.CreatedAtUtc }).ToArrayAsync(cancellationToken) });
     }
     [HttpGet("blocklist")]
@@ -49,8 +53,15 @@ public sealed class ActivityController(AppDbContext database, IEnumerable<IDownl
         try
         {
             var item = await database.Downloads.Include(x => x.DownloadClient).Include(x => x.Game).SingleOrDefaultAsync(x => x.Id == id, cancellationToken) ?? throw new KeyNotFoundException();
-            if (item.Status == DownloadStatus.Importing) return Conflict(new { code = "ImportInProgress" });
-            await clients.Single(x => x.Kind == item.DownloadClient.Kind).RemoveAsync(item.DownloadClient, item.DownloadId, false, cancellationToken);
+            if (importer.HasPendingJournal(item.Id)) return Conflict(new { code = "ImportInProgress" });
+            var adapter = clients.Single(x => x.Kind == item.DownloadClient.Kind);
+            if (item.FailureCode is "SubmissionPending" or "SubmissionUnconfirmed" or "SubmissionExpired")
+            {
+                var snapshots = await adapter.GetDownloadsAsync(item.DownloadClient, cancellationToken);
+                var match = snapshots.FirstOrDefault(snapshot => DownloadCoordinator.MatchesSubmission(item, snapshot));
+                if (match is not null) await adapter.RemoveAsync(item.DownloadClient, match.Id, false, cancellationToken);
+            }
+            else await adapter.RemoveAsync(item.DownloadClient, item.DownloadId, false, cancellationToken);
             item.Status = DownloadStatus.Failed; item.FailureCode = "RemovedByUser"; item.CleanupPending = item.ReplacementSearchPending = false;
             item.Game.Status = LibraryAvailability.Evaluate(await database.GameFiles.Where(x => x.GameId == item.GameId).ToArrayAsync(cancellationToken));
             database.History.Add(new HistoryEntry { GameId = item.GameId, GameTitle = item.Game.Title, ReleaseTitle = item.ReleaseTitle, DownloadId = item.Id,

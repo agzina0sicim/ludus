@@ -83,13 +83,21 @@ Before replacing library files, Ludus writes a journal at `/config/Imports/<down
 
 Publication is atomic per file. The journal lets Ludus resume after an interruption even if the download client is unavailable. It checks files already published before resuming. External edits block recovery to protect the affected files. Keep pending journals and their recycling copies in place.
 
+New recycling copies live in the `.ludus-recycling` subdirectory of the configured recycling bin. Cleanup checks Ludus' registration and the file hashes before removing recorded copies. Older recycling folders require manual cleanup.
+
 Recycling cleanup removes only folders for completed imports older than the configured retention period, which defaults to 30 days. Hardlinks across containers need a shared mount. [Hardlink Compose override](../docker-compose.hardlinks.yml) · [Servarr Docker Guide](https://wiki.servarr.com/docker-guide)
 
 <a name="worker-webhooks-und-signalr"></a>
 
 ## Workers, webhooks, and SignalR
 
-`AutomationWorker` runs tasks on the database schedule. Download refresh defaults to every 15 seconds, RSS sync to every 15 minutes, and recycling cleanup to daily. Scheduled work runs sequentially. A slow client can delay later tasks. On startup, orphaned running tasks are marked interrupted.
+The download queue distinguishes a definite client rejection from an
+unconfirmed submission. Ludus checks the submission tag in the client before
+retrying an expired submission for the same release. Unconfirmed jobs expire
+after 15 minutes. The queue's remove action can resolve them sooner by checking
+the tag and retaining downloaded files.
+
+`AutomationWorker` runs tasks on the database schedule. Download refresh and webhook delivery each have their own loop. Longer scheduled work uses a separate serial loop that shares the import and download locks where consistency requires it. On startup, orphaned running tasks are marked interrupted.
 
 Ludus records webhook deliveries in `WebhookDeliveries` with the triggering event. Delivery retries use exponential backoff, with at most ten attempts and a maximum delay of one hour. Failed entries remain available for diagnosis after ten attempts. Delivery is at least once, so an interruption after a successful HTTP call can cause duplicates. Discord mentions are disabled. Multiple named connections can be enabled for each event and tested directly. Discord, Gotify, Telegram, and generic HTTP webhooks use their respective payload formats. Data Protection encrypts tokens and secret URLs, which are redacted from diagnostics. An import stays successful if its webhook delivery fails.
 

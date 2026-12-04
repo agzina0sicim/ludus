@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Ludus.Application.Metadata;
 using Ludus.Domain.Common;
+using Ludus.Domain.Integrations;
 using Ludus.Infrastructure.Metadata;
 using Ludus.Infrastructure.Persistence;
 using Microsoft.AspNetCore.WebUtilities;
@@ -11,6 +13,53 @@ namespace Ludus.Infrastructure.Tests;
 
 public sealed class MetadataTests
 {
+    [Fact]
+    public async Task CacheRetentionPreservesCoversReferencedByGamesAndLiveCacheEntries()
+    {
+        await using var fixture = new TestDatabase();
+        await fixture.InitializeAsync();
+        await using var scope = fixture.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var download = await ImportTests.SeedAsync(database, "nes");
+        var now = DateTime.UtcNow;
+        var gameCover = await WriteCoverAsync('a');
+        var liveCover = await WriteCoverAsync('b');
+        var expiredCover = await WriteCoverAsync('c');
+        download.Game.CoverRelativePath = gameCover;
+        database.MetadataCache.AddRange(
+            CacheEntry("live", liveCover, now.AddHours(1)),
+            CacheEntry("expired", expiredCover, now.AddHours(-1)),
+            CacheEntry("game", gameCover, now.AddHours(-1)));
+        await database.SaveChangesAsync();
+
+        await scope.ServiceProvider.GetRequiredService<MetadataService>().PruneCacheAsync(now, default);
+
+        Assert.Equal("live", (await database.MetadataCache.AsNoTracking().SingleAsync()).CacheKey);
+        Assert.True(File.Exists(Path.Combine(fixture.Paths.MediaDirectory, gameCover)));
+        Assert.True(File.Exists(Path.Combine(fixture.Paths.MediaDirectory, liveCover)));
+        Assert.False(File.Exists(Path.Combine(fixture.Paths.MediaDirectory, expiredCover)));
+
+        async Task<string> WriteCoverAsync(char character)
+        {
+            var name = new string(character, 64) + ".png";
+            var path = Path.Combine(fixture.Paths.MediaDirectory, name);
+            await File.WriteAllTextAsync(path, "fixture");
+            File.SetLastWriteTimeUtc(path, now.AddDays(-2));
+            return name;
+        }
+
+        static MetadataCacheEntry CacheEntry(string key, string cover, DateTime expiry) => new()
+        {
+            CacheKey = key,
+            Provider = MetadataProviderKind.Igdb,
+            ExpiresAtUtc = expiry,
+            PayloadJson = JsonSerializer.Serialize(new[]
+            {
+                new MetadataGame(MetadataProviderKind.Igdb, key, key, null, null, null, null, [], [], cover)
+            })
+        };
+    }
+
     [Fact]
     public async Task IgdbRenewsRejectedTokenCachesResultsAndStoresCoverLocally()
     {

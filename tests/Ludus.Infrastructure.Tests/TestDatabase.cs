@@ -1,9 +1,9 @@
+using Ludus.Application.Downloads;
 using Ludus.Application.Security;
 using Ludus.Infrastructure.Configuration;
 using Ludus.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using Ludus.Application.Downloads;
 
 namespace Ludus.Infrastructure.Tests;
 
@@ -45,7 +45,7 @@ internal sealed class RecordingPublisher : IRealtimePublisher
     public List<(string Event, object Payload)> Messages { get; } = [];
     public Task PublishAsync(string eventName, object payload, CancellationToken cancellationToken = default)
     {
-        Messages.Add((eventName, payload));
+        lock (Messages) Messages.Add((eventName, payload));
         return Task.CompletedTask;
     }
 }

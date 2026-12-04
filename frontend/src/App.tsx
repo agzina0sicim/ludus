@@ -159,6 +159,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
 
 function AccountSetup({ onComplete }: { onComplete: () => void }) {
     const [username, setUsername] = useState('administrator');
+    const [setupToken, setSetupToken] = useState('');
     const [password, setPassword] = useState('');
     const [confirmation, setConfirmation] = useState('');
     const [busy, setBusy] = useState(false);
@@ -189,6 +190,7 @@ function AccountSetup({ onComplete }: { onComplete: () => void }) {
                                     body: {
                                         username,
                                         password,
+                                        setupToken: setupToken.trim(),
                                     },
                                 });
                                 resetCsrf();
@@ -200,6 +202,19 @@ function AccountSetup({ onComplete }: { onComplete: () => void }) {
                             }
                         }}
                     >
+                        <Field
+                            label="Setup token"
+                            hint="Read account-setup-token in the Ludus configuration directory."
+                        >
+                            <input
+                                type="password"
+                                autoComplete="off"
+                                required
+                                maxLength={64}
+                                value={setupToken}
+                                onChange={(event) => setSetupToken(event.target.value)}
+                            />
+                        </Field>
                         <Field label="Username">
                             <input
                                 autoComplete="username"

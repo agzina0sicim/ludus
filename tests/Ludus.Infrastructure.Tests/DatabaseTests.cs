@@ -5,11 +5,11 @@ using Ludus.Domain.Integrations;
 using Ludus.Domain.Library;
 using Ludus.Domain.Profiles;
 using Ludus.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.AspNetCore.Identity;
 
 namespace Ludus.Infrastructure.Tests;
 

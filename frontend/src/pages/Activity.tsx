@@ -4,7 +4,7 @@ import { Download, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useResource } from '../hooks';
 import { bytes, date } from '../display';
-import { Badge, Button, Confirm, ErrorBox, Loading, Modal, Pager } from '../ui';
+import { Action, Badge, Button, Confirm, ErrorBox, Loading, Modal, Pager } from '../ui';
 import type { History, Page, QueueItem, Row } from '../types';
 import { LibraryRunPanel, startLibraryRun } from './LibraryRun';
 
@@ -105,6 +105,17 @@ function Queue() {
                                                 <Download size={18} />
                                                 Preview import
                                             </Button>
+                                        )}
+                                        {item.status === 'Importing' && (
+                                            <Action
+                                                run={() =>
+                                                    api(`activity/queue/${item.id}/import`, {
+                                                        method: 'POST',
+                                                    })
+                                                }
+                                            >
+                                                Resume import
+                                            </Action>
                                         )}
                                         <Button
                                             className="icon-button"

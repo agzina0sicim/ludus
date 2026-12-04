@@ -52,7 +52,7 @@ public sealed class LibraryScanner(IDbContextFactory<AppDbContext> factory, Impo
         if (new[] { scopePlatformId, unknownPlatformId }.OfType<long>().Any(id => platforms.All(x => x.Id != id)))
             throw new KeyNotFoundException();
         var profiles = await database.QualityProfiles.Include(x => x.Formats).ThenInclude(x => x.CustomFormat).ThenInclude(x => x.Rules).AsSplitQuery().OrderBy(x => x.Id).ToArrayAsync(cancellationToken);
-        if (profiles.Length == 0) throw new InvalidOperationException("A quality profile is required for scans.");
+        if (profiles.Length == 0) throw new ImportException("ScanProfileRequired", false);
         var downloading = (await database.Downloads.Where(x => (rootId == null || x.Game.RootFolderId == rootId)
             && x.Status != DownloadStatus.Imported && x.Status != DownloadStatus.Failed)
             .Select(x => x.GameId).Distinct().ToArrayAsync(cancellationToken)).ToHashSet();

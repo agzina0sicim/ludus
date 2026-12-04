@@ -33,7 +33,7 @@ The health check returns `{"status":"ok"}`. The web interface listens on `127.0.
 
 ### 2. Scan your first library
 
-1. Open [Ludus on port 8080](http://127.0.0.1:8080) and create an administrator account with a password of at least 12 characters.
+1. Read the one-time token locally with `docker compose exec -T ludus cat /config/account-setup-token`. Open [Ludus on port 8080](http://127.0.0.1:8080) and enter the token and a password of at least 12 characters to create the administrator account.
 2. Place one of your `.nes` files in `data/roms/`. Ludus automatically configures the **ROMs** root folder at `/roms`. Add other roots under **Settings → Media management → Root Folders**.
 3. Open **Library → Scan** and select **Preview scan**. Review the report and select **Apply changes**. Use **Platform scope** to limit the scan and **Assign ambiguous files to** for new files that could belong to more than one platform. Generate a fresh preview if the library changes before you apply it.
 4. To verify the contents, upload a Logiqx XML DAT for the relevant platform under **Settings → DAT Files** and scan again. The library **Audit** shows duplicates, file conflicts, and run reports. The audit on a game's details page shows its disc sets and DAT coverage.

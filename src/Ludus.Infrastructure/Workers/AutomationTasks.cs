@@ -5,9 +5,9 @@ using Ludus.Application.Releases;
 using Ludus.Domain.Common;
 using Ludus.Infrastructure.Downloads;
 using Ludus.Infrastructure.Imports;
-using Ludus.Infrastructure.Persistence;
 using Ludus.Infrastructure.Library;
 using Ludus.Infrastructure.Operations;
+using Ludus.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ludus.Infrastructure.Workers;
@@ -90,23 +90,20 @@ public sealed class RssSyncTask(IDbContextFactory<AppDbContext> databaseFactory,
     }
 }
 
-public sealed class RecyclingCleanupTask(IDbContextFactory<AppDbContext> databaseFactory) : IAutomationTask
+public sealed class RecyclingCleanupTask(IDbContextFactory<AppDbContext> databaseFactory, ImportGate gate,
+    RecyclingRegistry recycling) : IAutomationTask
 {
     public TaskKind Kind => TaskKind.RecyclingCleanup;
     public async Task RunAsync(CancellationToken cancellationToken)
     {
+        using var lease = await gate.ForAllRootsAsync(cancellationToken);
         await using var database = await databaseFactory.CreateDbContextAsync(cancellationToken);
-        var settings = await database.AppSettings.SingleAsync(cancellationToken);
+        var settings = await database.AppSettings.AsNoTracking().SingleAsync(cancellationToken);
         if (!Directory.Exists(settings.RecyclingBinPath)) return;
-        SafePaths.RejectLinks(settings.RecyclingBinPath);
         var cutoff = DateTime.UtcNow.AddDays(-settings.RecyclingRetentionDays);
-        foreach (var folder in Directory.EnumerateDirectories(settings.RecyclingBinPath))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!long.TryParse(Path.GetFileName(folder), out var downloadId)) continue;
-            // Uncommitted import journals still need their recovery copies.
-            if (!await database.Downloads.AnyAsync(x => x.Id == downloadId && x.Status == DownloadStatus.Imported && x.ImportedAtUtc < cutoff, cancellationToken)) continue;
-            SafePaths.DeleteOwnedTree(settings.RecyclingBinPath, folder);
-        }
+        var completed = await database.Downloads.AsNoTracking()
+            .Where(x => x.Status == DownloadStatus.Imported && x.ImportedAtUtc < cutoff).ToArrayAsync(cancellationToken);
+        foreach (var download in completed)
+            await recycling.RemoveAsync(settings.RecyclingBinPath, download, cancellationToken);
     }
 }

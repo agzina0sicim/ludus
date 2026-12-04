@@ -23,6 +23,7 @@ public sealed class LibraryRuns(LudusPaths paths, IServiceScopeFactory scopes, I
     private readonly Channel<LibraryRun> queue = Channel.CreateBounded<LibraryRun>(8);
     private readonly ConcurrentDictionary<Guid, ActiveRun> active = [];
     private readonly string directory = Path.Combine(paths.ConfigDirectory, "LibraryRuns");
+    private const int IndexStride = 64;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async Task<LibraryRun> StartAsync(LibraryRunRequest request, CancellationToken cancellationToken)
@@ -73,7 +74,11 @@ public sealed class LibraryRuns(LudusPaths paths, IServiceScopeFactory scopes, I
             .Select(Path.GetFileNameWithoutExtension).Where(x => Guid.TryParseExact(x, "N", out _))
             .Take(count).Select(x => Guid.ParseExact(x!, "N")).ToArray();
         var runs = new List<LibraryRun>(ids.Length);
-        foreach (var id in ids) runs.Add(await GetAsync(id, cancellationToken));
+        foreach (var id in ids)
+        {
+            try { runs.Add(await GetAsync(id, cancellationToken)); }
+            catch (Exception exception) when (exception is FileNotFoundException or KeyNotFoundException) { }
+        }
         return runs;
     }
 
@@ -98,12 +103,80 @@ public sealed class LibraryRuns(LudusPaths paths, IServiceScopeFactory scopes, I
     {
         var run = await GetAsync(id, cancellationToken);
         var path = PathFor(id, "ndjson");
-        if (run.ItemCount == 0 || !File.Exists(path)) return [];
-        using var reader = new StreamReader(OpenRead(path));
+        if (offset >= run.ItemCount || !File.Exists(path)) return [];
+        await using var stream = OpenRead(path);
+        var first = 0;
+        if (offset >= IndexStride)
+        {
+            var offsets = await ReadOffsetsAsync(id, stream, cancellationToken);
+            var block = offset / IndexStride;
+            if (block < offsets.Count && offsets[block] > 0 && offsets[block] < stream.Length)
+            {
+                stream.Position = offsets[block];
+                first = block * IndexStride;
+            }
+        }
+        using var reader = new StreamReader(stream);
         var items = new List<LibraryOperationItem>();
-        for (var index = 0; index < offset + limit && await reader.ReadLineAsync(cancellationToken) is { } line; index++)
+        var end = Math.Min((long)offset + limit, run.ItemCount);
+        for (var index = first; index < end && await reader.ReadLineAsync(cancellationToken) is { } line; index++)
             if (index >= offset && JsonSerializer.Deserialize<LibraryOperationItem>(line, Json) is { } item) items.Add(item);
         return items;
+    }
+
+    public async Task PruneAsync(DateTime cutoffUtc, CancellationToken cancellationToken)
+    {
+        SafePaths.RejectLinks(directory);
+        if (!Directory.Exists(directory)) return;
+        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id)
+                || active.ContainsKey(id) || active.Values.Any(entry => entry.Snapshot.Request.PreviewId == id)
+                || File.GetLastWriteTimeUtc(file) >= cutoffUtc) continue;
+            var run = await GetAsync(id, cancellationToken);
+            if (run.CreatedAtUtc >= cutoffUtc) continue;
+            File.Delete(PathFor(id, "ndjson"));
+            File.Delete(PathFor(id, "idx"));
+            File.Delete(PathFor(id, "json"));
+        }
+    }
+
+    private async Task<IReadOnlyList<long>> ReadOffsetsAsync(Guid id, FileStream items, CancellationToken cancellationToken)
+    {
+        var path = PathFor(id, "idx");
+        if (File.Exists(path))
+        {
+            await using var index = OpenRead(path);
+            return await JsonSerializer.DeserializeAsync<long[]>(index, cancellationToken: cancellationToken) ?? [];
+        }
+
+        var offsets = new List<long> { 0 };
+        var buffer = new byte[65536];
+        long start = 0;
+        var lines = 0;
+        int read;
+        while ((read = await items.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            for (var i = 0; i < read; i++)
+                if (buffer[i] == '\n' && ++lines % IndexStride == 0) offsets.Add(start + i + 1);
+            start += read;
+        }
+        items.Position = 0;
+        await WriteOffsetsAsync(path, offsets, cancellationToken);
+        return offsets;
+    }
+
+    private static async Task WriteOffsetsAsync(string path, List<long> offsets, CancellationToken cancellationToken)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".new";
+        try
+        {
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                await JsonSerializer.SerializeAsync(stream, offsets, cancellationToken: cancellationToken);
+            File.Move(temporary, path, true);
+        }
+        finally { File.Delete(temporary); }
     }
 
     public bool Cancel(Guid id)
@@ -222,9 +295,16 @@ public sealed class LibraryRuns(LudusPaths paths, IServiceScopeFactory scopes, I
         var temp = PathFor(id, "ndjson.new");
         try
         {
-            await using (var writer = new StreamWriter(temp))
-                foreach (var item in items) await writer.WriteLineAsync(JsonSerializer.Serialize(item, Json));
+            var offsets = new List<long>();
+            await using (var writer = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (i % IndexStride == 0) offsets.Add(writer.Position);
+                    await writer.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(items[i], Json));
+                    writer.WriteByte((byte)'\n');
+                }
             File.Move(temp, path, true);
+            await WriteOffsetsAsync(PathFor(id, "idx"), offsets, CancellationToken.None);
         }
         finally { File.Delete(temp); }
     }

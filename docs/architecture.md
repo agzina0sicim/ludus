@@ -1,8 +1,21 @@
 <a name="ludus--architekturstand-nach-schritt-1"></a>
 
-# Ludus architecture at Step 1
+# Ludus architecture
 
-This document records the initial operating and persistence foundation. Step 1
+The current application is a single ASP.NET Core process with SQLite and a
+same-origin React frontend. `Ludus.Domain` holds the persistence-independent
+model. `Ludus.Application` holds release parsing, scoring, and adapter
+contracts. `Ludus.Infrastructure` handles integrations, storage and workers.
+`Ludus.Api` hosts REST controllers, SignalR, and the CLI entry points.
+
+The frontend entry point is `frontend/src/main.tsx`, with routes in
+`frontend/src/App.tsx` and Vite configuration in `frontend/vite.config.ts`.
+Backend tests live under `tests/Ludus.Infrastructure.Tests`, browser tests in
+`frontend/e2e`, and deployment checks in `tests/deployment`.
+
+## Step 1 foundation
+
+The sections below record the initial operating and persistence foundation. Step 1
 included a working public status page to exercise the asset pipeline. Release
 acquisition and the management API came in later steps. See [Step 2](step-2.md) for
 release parsing and verification, [Step 3](step-3.md) for downloads, import, workers,

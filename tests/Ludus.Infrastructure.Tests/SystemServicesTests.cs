@@ -1,6 +1,6 @@
 using System.IO.Compression;
-using System.Text.Json;
 using System.Text;
+using System.Text.Json;
 using Ludus.Application.Verification;
 using Ludus.Domain.Common;
 using Ludus.Domain.Integrations;
@@ -216,6 +216,35 @@ public sealed class SystemServicesTests
         Assert.True(File.Exists(archivePath));
         Assert.False(Directory.Exists(journals));
         Assert.Single(Directory.GetFiles(Path.Combine(fixture.Paths.ConfigDirectory, "restore-previous"), "999.json", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task KeyConflictAfterStagingPreservesDatabaseAndImportJournalsAcrossStarts()
+    {
+        await using var fixture = new TestDatabase();
+        await fixture.InitializeAsync();
+        await using var scope = fixture.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<BackupService>();
+        var backup = await service.CreateAsync(false, default);
+        await service.StageRestoreAsync(backup.Id, default);
+        (await database.AppSettings.SingleAsync()).InstanceName = "Keep current data";
+        await database.SaveChangesAsync();
+        var journal = Path.Combine(fixture.Paths.ConfigDirectory, "Imports", "pending.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(journal)!);
+        await File.WriteAllTextAsync(journal, "current journal");
+        var key = Assert.Single(Directory.GetFiles(fixture.Paths.KeysDirectory, "*.xml"));
+        var originalKey = await File.ReadAllTextAsync(key);
+        try
+        {
+            await File.AppendAllTextAsync(key, "<!-- conflict -->");
+            Assert.NotNull(await BackupService.ApplyPendingAsync(fixture.Paths, default));
+            Assert.Null(await BackupService.ApplyPendingAsync(fixture.Paths, default));
+            Assert.Equal("current journal", await File.ReadAllTextAsync(journal));
+            Assert.Equal("Keep current data", (await database.AppSettings.AsNoTracking().SingleAsync()).InstanceName);
+            Assert.False(File.Exists(Path.Combine(fixture.Paths.ConfigDirectory, "restore-pending.json")));
+        }
+        finally { await File.WriteAllTextAsync(key, originalKey); }
     }
 
     [Fact]

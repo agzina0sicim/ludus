@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
+using Ludus.Domain.Common;
 using Ludus.Infrastructure.Imports;
 using Ludus.Infrastructure.Persistence;
 using Ludus.Infrastructure.Verification;
-using Ludus.Domain.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ludus.Infrastructure.Library;

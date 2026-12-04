@@ -1,6 +1,6 @@
 using Ludus.Application.Downloads;
-using Microsoft.AspNetCore.SignalR;
 using Ludus.Infrastructure.Persistence;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ludus.Api.Hubs;

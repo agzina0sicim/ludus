@@ -1,23 +1,23 @@
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Ludus.Api;
+using Ludus.Api.Features;
+using Ludus.Api.Hubs;
+using Ludus.Api.Security;
+using Ludus.Application.Downloads;
+using Ludus.Application.Security;
+using Ludus.Domain.Common;
 using Ludus.Infrastructure;
 using Ludus.Infrastructure.Configuration;
-using Ludus.Infrastructure.Persistence;
-using Serilog;
-using Serilog.Events;
-using Ludus.Api.Hubs;
-using Ludus.Application.Downloads;
-using Ludus.Infrastructure.Workers;
-using Ludus.Api.Security;
-using Ludus.Api.Features;
-using Ludus.Application.Security;
-using Ludus.Infrastructure.Operations;
 using Ludus.Infrastructure.Imports;
+using Ludus.Infrastructure.Operations;
+using Ludus.Infrastructure.Persistence;
+using Ludus.Infrastructure.Workers;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json.Serialization;
-using System.Threading.RateLimiting;
-using Ludus.Domain.Common;
-using Ludus.Api;
+using Serilog;
+using Serilog.Events;
 
 if (LibraryCommand.IsCommand(args))
 {
@@ -51,6 +51,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<ReleaseTickets>();
 builder.Services.AddSingleton<BasicPasswordAttemptLimiter>();
+builder.Services.AddSingleton<AccountSetupToken>();
 builder.Services.AddSingleton<IRealtimePublisher, SignalRPublisher>();
 builder.Services.AddHostedService<AutomationWorker>();
 builder.Services.AddControllers().AddJsonOptions(options =>
@@ -106,12 +107,18 @@ try
 {
     var instanceLock = app.Services.GetRequiredService<InstanceLock>();
     using var lockRelease = app.Lifetime.ApplicationStopped.Register(instanceLock.Dispose);
-    await BackupService.ApplyPendingAsync(paths, CancellationToken.None);
+    if (await BackupService.ApplyPendingAsync(paths, CancellationToken.None) is { } restoreOutcome)
+        app.Logger.LogWarning("Pending restore finished with {RestoreOutcome}.", restoreOutcome);
     using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2)))
     using (var scope = app.Services.CreateScope())
     {
         await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(timeout.Token);
         var security = await scope.ServiceProvider.GetRequiredService<AppDbContext>().SecuritySettings.SingleAsync(timeout.Token);
+        var setupToken = scope.ServiceProvider.GetRequiredService<AccountSetupToken>();
+        if (security.AccountSetupMode == AccountSetupMode.NewInstance)
+            await setupToken.CreateAsync(timeout.Token);
+        else
+            setupToken.Delete();
         var bootstrap = Path.Combine(paths.ConfigDirectory, "bootstrap-api-key");
         SafePaths.RejectLinks(bootstrap);
         if (security.AccountSetupMode != AccountSetupMode.Complete)
@@ -128,12 +135,19 @@ try
 
     app.UseMiddleware<ApiErrorMiddleware>();
     app.UseMiddleware<TrustedProxyMiddleware>();
+    var annotationsEnabled = app.Environment.IsDevelopment()
+        && app.Configuration.GetValue<bool>("Ludus:EnableBrowserAnnotations");
     app.Use(async (context, next) =>
     {
         context.Response.Headers.XContentTypeOptions = "nosniff";
         if (context.Request.Path.StartsWithSegments("/api")) context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
-        context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+        // The local annotation overlay uses a style element injected by the browser tool.
+        var annotationStyles = annotationsEnabled ? "style-src-elem 'self' 'unsafe-inline'; style-src-attr 'none'; " : "";
+        context.Response.Headers["Content-Security-Policy"] =
+            "default-src 'self'; script-src 'self'; style-src 'self'; " +
+            annotationStyles +
+            "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
         await next(context);
     });
 

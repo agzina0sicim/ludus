@@ -44,7 +44,10 @@ public sealed class ProfilesController(AppDbContext database) : ControllerBase
     [HttpDelete("profiles/{id:long}")]
     public async Task<IActionResult> DeleteProfile(long id, CancellationToken cancellationToken)
     {
-        var profile = await database.QualityProfiles.FindAsync([id], cancellationToken) ?? throw new KeyNotFoundException(); database.QualityProfiles.Remove(profile);
+        var profile = await database.QualityProfiles.FindAsync([id], cancellationToken) ?? throw new KeyNotFoundException();
+        if (await database.Games.AnyAsync(x => x.QualityProfileId == id, cancellationToken))
+            return Conflict(new { code = "ProfileAssignedToGames" });
+        database.QualityProfiles.Remove(profile);
         await database.SaveChangesAsync(cancellationToken); return NoContent();
     }
     [HttpGet("custom-formats")]

@@ -60,6 +60,10 @@ On small screens, the sidebar traps keyboard focus, closes with Escape, and make
 
 ## Local development
 
+To enable the browser annotation overlay, start the API with
+`ASPNETCORE_ENVIRONMENT=Development` and `Ludus__EnableBrowserAnnotations=true`.
+Production keeps inline style elements blocked.
+
 Install the .NET 10 SDK and Node.js 22.12 or later. The Dockerfile uses Node.js 24.
 
 Start the backend from the repository root.

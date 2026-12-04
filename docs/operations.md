@@ -253,8 +253,11 @@ changes in drop-ins because updates regenerate the unit and `ludus.env`.
 
 ## Initial setup
 
-1. Open the web interface on port 8080. Create an administrator username and
-   confirm a password at least twelve characters long. Setup uses **Forms**
+1. Read `account-setup-token` locally in the configured data directory. Open
+   the web interface on port 8080, enter the token and create an administrator
+   username with a password at least twelve characters long. Ludus replaces the
+   token on restart while setup is pending and consumes it when the account is
+   created. Setup uses **Forms**
    authentication with the Ludus sign-in page. Enable **Basic** under
    **General & security** if you need the native browser prompt, and use it
    only over HTTPS.
@@ -517,6 +520,10 @@ The root folder is assigned per game. Related track sets and directory-based
 games retain any required internal names. Upgrades move replaced files into
 the recycling bin. Keep unresolved import journals under `/config/Imports` and
 their associated recycling bin files intact.
+
+Ludus retains completed library run reports for 30 days. Daily cleanup also
+expires cached metadata and removes unreferenced cached covers after a
+one-day grace period. Covers used by games or live cached results are retained.
 
 <a name="security-reverse-proxy-und-dashboards"></a>
 

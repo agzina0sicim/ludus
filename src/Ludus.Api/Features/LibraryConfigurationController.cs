@@ -101,7 +101,7 @@ public sealed class LibraryConfigurationController(AppDbContext database, LudusP
     {
         if (!Path.IsPathFullyQualified(value) || !Directory.Exists(value)) throw new ArgumentException("Root folder must be an existing absolute directory.");
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(value)); SafePaths.RejectLinks(path);
-        if (path == paths.ConfigDirectory || SafePaths.IsWithin(paths.ConfigDirectory, path) || SafePaths.IsWithin(path, paths.ConfigDirectory)) throw new ArgumentException("Root folder overlaps configuration.");
+        if (SafePaths.Overlaps(path, paths.ConfigDirectory)) throw new ArgumentException("Root folder overlaps configuration.");
         return path;
     }
     private static void ApplyPlatform(PlatformRequest request, Platform platform)

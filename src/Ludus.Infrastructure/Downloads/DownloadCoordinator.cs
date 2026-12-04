@@ -26,6 +26,7 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
     DownloadGate gate, IRealtimePublisher events)
 {
     private IDownloadClientAdapter Adapter(DownloadClient client) => adapters.Single(x => x.Kind == client.Kind);
+    private static readonly TimeSpan SubmissionConfirmationWindow = TimeSpan.FromMinutes(15);
 
     public async Task<long?> GrabAsync(long gameId, IndexerRelease release, bool automatic, CancellationToken cancellationToken)
     {
@@ -53,6 +54,25 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
             || release.DownloadUrl is null || release.ParseWarnings.Count > 0
             || release.Protocol == DownloadProtocol.Torrent && indexer.MinimumSeeders > 0 && (release.Seeders is null || release.Seeders < indexer.MinimumSeeders))
             throw new DownloadClientException("ReleaseRejected");
+        var expired = await database.Downloads.Include(x => x.DownloadClient)
+            .Where(x => x.GameId == gameId && x.ReleaseFingerprint == release.Fingerprint && x.FailureCode == "SubmissionExpired")
+            .OrderByDescending(x => x.Id).ToArrayAsync(cancellationToken);
+        foreach (var previous in expired.GroupBy(x => x.DownloadClientId))
+        {
+            var oldClient = previous.First().DownloadClient;
+            var snapshots = await Adapter(oldClient).GetDownloadsAsync(oldClient, cancellationToken);
+            foreach (var item in previous)
+            {
+                var match = snapshots.FirstOrDefault(x => MatchesSubmission(item, x));
+                if (match is null) continue;
+                item.DownloadId = match.Id;
+                item.Status = DownloadStatus.Queued;
+                game.Status = GameStatus.Downloading;
+                await ConfirmGrabAsync(database, item, cancellationToken);
+                await PublishAsync(item, cancellationToken);
+                return item.Id;
+            }
+        }
         var client = await database.DownloadClients.Where(x => x.Enabled && (release.Protocol == DownloadProtocol.Usenet
             ? x.Kind == DownloadClientKind.Sabnzbd : x.Kind != DownloadClientKind.Sabnzbd)).OrderBy(x => x.Priority).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken)
             ?? throw new DownloadClientException("NoCompatibleDownloadClient");
@@ -78,9 +98,15 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
         }
         catch (DownloadClientException exception)
         {
-            download.FailureCode = "SubmissionUnconfirmed";
-            await database.SaveChangesAsync(cancellationToken);
+            if (exception.Uncertain)
+            {
+                download.FailureCode = "SubmissionUnconfirmed";
+                await database.SaveChangesAsync(cancellationToken);
+            }
+            else
+                await EndSubmissionAsync(database, download, exception.Code, cancellationToken);
             await events.PublishAsync("healthWarning", new { resource = $"download:{download.Id}", code = exception.Code }, cancellationToken);
+            if (!exception.Uncertain) throw;
         }
         await PublishAsync(download, cancellationToken);
         return download.Id;
@@ -93,26 +119,30 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
         {
             await importer.RecoverPendingAsync(cancellationToken);
             await using var database = await databaseFactory.CreateDbContextAsync(cancellationToken);
+            var cutoff = DateTime.UtcNow - SubmissionConfirmationWindow;
             var clients = await database.DownloadClients.AsNoTracking().Where(x => x.Enabled).ToArrayAsync(cancellationToken);
             foreach (var client in clients)
             {
                 IReadOnlyList<ClientDownload> snapshots;
                 try { snapshots = await Adapter(client).GetDownloadsAsync(client, cancellationToken); }
-                catch (DownloadClientException exception)
+                catch (Exception exception) when (exception is DownloadClientException or System.Text.Json.JsonException
+                    or KeyNotFoundException or InvalidOperationException or OverflowException)
                 {
-                    await events.PublishAsync("healthWarning", new { resource = $"client:{client.Id}", code = exception.Code }, cancellationToken);
+                    var code = exception is DownloadClientException clientError ? clientError.Code : "InvalidResponse";
+                    await events.PublishAsync("healthWarning", new { resource = $"client:{client.Id}", code }, cancellationToken);
                     continue;
                 }
                 var tracked = await database.Downloads.Include(x => x.Game).Where(x => x.DownloadClientId == client.Id
                     && (x.Status != DownloadStatus.Imported && x.Status != DownloadStatus.Failed || x.CleanupPending || x.ReplacementSearchPending)).ToListAsync(cancellationToken);
                 foreach (var download in tracked)
                 {
-                    var snapshot = snapshots.FirstOrDefault(x => x.Id == download.DownloadId || download.SubmissionToken != null && x.Labels.Contains(download.SubmissionToken));
+                    var snapshot = snapshots.FirstOrDefault(x => MatchesSubmission(download, x));
                     if (download.FailureCode is "SubmissionPending" or "SubmissionUnconfirmed")
                     {
                         if (snapshot is null)
                         {
-                            await events.PublishAsync("healthWarning", new { resource = $"download:{download.Id}", code = "SubmissionNeedsReconciliation" }, cancellationToken);
+                            if (download.CreatedAtUtc > cutoff)
+                                await events.PublishAsync("healthWarning", new { resource = $"download:{download.Id}", code = "SubmissionNeedsReconciliation" }, cancellationToken);
                             continue;
                         }
                         download.DownloadId = snapshot.Id;
@@ -130,6 +160,7 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
                         await CleanupAsync(database, client, download, snapshot, cancellationToken);
                         continue;
                     }
+                    if (download.Status == DownloadStatus.Importing && importer.HasPendingJournal(download.Id)) continue;
                     var elapsed = (DateTime.UtcNow - download.UpdatedAtUtc).TotalSeconds;
                     var measuredSpeed = snapshot.Status == DownloadStatus.Downloading && elapsed > 0
                         ? (long)Math.Max(0, (snapshot.DownloadedBytes - download.DownloadedBytes) / elapsed) : 0;
@@ -161,29 +192,21 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
                             await PublishAsync(download, cancellationToken);
                             continue;
                         }
-                        download.Status = DownloadStatus.Importing;
+                        download.Status = DownloadStatus.Completed;
                         download.CompletedAtUtc ??= DateTime.UtcNow;
-                        download.ImportAttempts++;
                         await database.SaveChangesAsync(cancellationToken);
                         try
                         {
-                            await importer.ImportAsync(download.Id, snapshot.ContentPath ?? "", cancellationToken);
+                            await ImportTrackedAsync(database, download, client, snapshot.ContentPath ?? "", cancellationToken, automatic: true);
                             await database.Entry(download).ReloadAsync(cancellationToken);
-                            await CleanupAsync(database, client, download, snapshot, cancellationToken);
-                        }
-                        catch (ImportException exception) when (exception.Permanent)
-                        {
-                            await FailAsync(database, download, true, exception.Code, client, cancellationToken, importFailure: true);
                             await CleanupAsync(database, client, download, snapshot, cancellationToken);
                         }
                         catch (Exception exception) when (exception is ImportException or IOException or UnauthorizedAccessException)
                         {
-                            var failureCode = exception is ImportException error ? error.Code : "ImportStorageUnavailable";
-                            if (download.FailureCode != failureCode)
-                                await WebhookService.EnqueueAsync(database, NotificationEvent.ImportFailed, download.Game.Title, download.ReleaseTitle, cancellationToken);
-                            download.FailureCode = failureCode;
-                            await database.SaveChangesAsync(cancellationToken);
-                            await events.PublishAsync("healthWarning", new { resource = $"download:{download.Id}", code = download.FailureCode }, cancellationToken);
+                            if (download.Status == DownloadStatus.Failed)
+                                await CleanupAsync(database, client, download, snapshot, cancellationToken);
+                            else
+                                await events.PublishAsync("healthWarning", new { resource = $"download:{download.Id}", code = download.FailureCode }, cancellationToken);
                         }
                     }
                     else
@@ -195,6 +218,13 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
                     await PublishAsync(download, cancellationToken);
                 }
                 database.ChangeTracker.Clear();
+            }
+            var unconfirmed = await database.Downloads.Include(x => x.Game).Where(x => x.CreatedAtUtc <= cutoff
+                && (x.FailureCode == "SubmissionPending" || x.FailureCode == "SubmissionUnconfirmed")).ToArrayAsync(cancellationToken);
+            foreach (var download in unconfirmed)
+            {
+                await EndSubmissionAsync(database, download, "SubmissionExpired", cancellationToken);
+                await PublishAsync(download, cancellationToken);
             }
             var replacements = await database.Downloads.Where(x => x.ReplacementSearchPending).ToListAsync(cancellationToken);
             foreach (var failed in replacements)
@@ -220,19 +250,50 @@ public sealed class DownloadCoordinator(IDbContextFactory<AppDbContext> database
             await using var database = await databaseFactory.CreateDbContextAsync(cancellationToken);
             var download = await database.Downloads.Include(x => x.DownloadClient).Include(x => x.Game)
                 .SingleOrDefaultAsync(x => x.Id == downloadId, cancellationToken) ?? throw new KeyNotFoundException();
-            if (download.Status != DownloadStatus.Completed || string.IsNullOrWhiteSpace(download.RemoteContentPath))
-                throw new InvalidOperationException("Only completed downloads with a content path can be imported manually.");
-            download.Status = DownloadStatus.Importing;
-            download.ImportAttempts++;
-            await database.SaveChangesAsync(cancellationToken);
-            try { await importer.ImportAsync(download.Id, download.RemoteContentPath, cancellationToken); }
-            catch (ImportException exception) when (exception.Permanent)
-            {
-                await FailAsync(database, download, true, exception.Code, download.DownloadClient, cancellationToken, importFailure: true);
-                throw;
-            }
+            if (download.Status is not (DownloadStatus.Completed or DownloadStatus.Importing)
+                || string.IsNullOrWhiteSpace(download.RemoteContentPath) && !importer.HasPendingJournal(download.Id))
+                throw new ImportException("DownloadNotReadyForImport", false);
+            await ImportTrackedAsync(database, download, download.DownloadClient, download.RemoteContentPath ?? "", cancellationToken);
         }
         finally { gate.Semaphore.Release(); }
+    }
+
+    private async Task ImportTrackedAsync(AppDbContext database, TrackedDownload download, DownloadClient client, string contentPath,
+        CancellationToken cancellationToken, bool automatic = false)
+    {
+        try { await importer.ImportAsync(download.Id, contentPath, cancellationToken); }
+        catch (Exception exception) when (exception is ImportException or IOException or UnauthorizedAccessException)
+        {
+            await database.Entry(download).ReloadAsync(cancellationToken);
+            if (download.Status == DownloadStatus.Imported) throw;
+            var failureCode = exception is ImportException failure ? failure.Code : "ImportStorageUnavailable";
+            if (!importer.HasPendingJournal(download.Id))
+            {
+                if (automatic && exception is ImportException { Permanent: true })
+                {
+                    await FailAsync(database, download, true, failureCode, client, cancellationToken, importFailure: true);
+                    throw;
+                }
+                download.Status = DownloadStatus.Completed;
+            }
+            if (download.FailureCode != failureCode)
+                await WebhookService.EnqueueAsync(database, NotificationEvent.ImportFailed, download.Game.Title, download.ReleaseTitle, cancellationToken);
+            download.FailureCode = failureCode;
+            await database.SaveChangesAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    public static bool MatchesSubmission(TrackedDownload download, ClientDownload snapshot) =>
+        snapshot.Id == download.DownloadId || download.SubmissionToken is { } token && snapshot.Labels.Contains(token);
+
+    private static async Task EndSubmissionAsync(AppDbContext database, TrackedDownload download, string code,
+        CancellationToken cancellationToken)
+    {
+        download.Status = DownloadStatus.Failed;
+        download.FailureCode = code;
+        download.Game.Status = LibraryAvailability.Evaluate(await database.GameFiles.Where(x => x.GameId == download.GameId).ToArrayAsync(cancellationToken));
+        await database.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<LibraryOperationReport> ReviewCompletedAsync(long downloadId, string? expectedFingerprint,

@@ -19,11 +19,13 @@ public sealed partial class SabnzbdAdapter(ClientHttp http) : IDownloadClientAda
             for (var offset = 0; offset < 10000; offset += 100)
             {
                 var json = await CallAsync(client, new() { ["mode"] = mode, ["cat"] = "ludus", ["start"] = offset.ToString(CultureInfo.InvariantCulture), ["limit"] = "100" }, false, cancellationToken);
-                var slots = json.GetProperty(mode).GetProperty("slots").EnumerateArray().ToArray();
+                var section = ClientHttp.Required(json, mode, JsonValueKind.Object);
+                var slots = ClientHttp.Required(section, "slots", JsonValueKind.Array).EnumerateArray().ToArray();
+                if (slots.Any(item => item.ValueKind != JsonValueKind.Object)) throw new DownloadClientException("InvalidResponse");
                 foreach (var item in slots.Where(x => ClientHttp.Text(x, "cat") == "ludus"))
                 {
                     var name = ClientHttp.Text(item, "name", ClientHttp.Text(item, "filename"));
-                    var state = ClientHttp.Text(item, "status");
+                    var state = ClientHttp.Required(item, "status", JsonValueKind.String).GetString()!;
                     var size = mode == "history" ? ClientHttp.Number(item, "bytes") : (long)(ClientHttp.Decimal(item, "mb") * 1024 * 1024);
                     var failureText = ClientHttp.Text(item, "fail_message");
                     var failure = state == "Failed" ? Failure(failureText) : ClientFailureKind.None;
@@ -31,7 +33,8 @@ public sealed partial class SabnzbdAdapter(ClientHttp http) : IDownloadClientAda
                     var seconds = TimeSpan.TryParse(ClientHttp.Text(item, "timeleft"), CultureInfo.InvariantCulture, out var eta) ? (long?)Math.Max(0, eta.TotalSeconds) : null;
                     var bytesLeft = mode == "history" ? 0 : (long)(ClientHttp.Decimal(item, "mbleft") * 1024 * 1024);
                     var tags = SubmissionPattern().Matches(name).Select(x => x.Value).Concat(ClientHttp.Labels(item, "labels")).Distinct().ToArray();
-                    downloads.Add(new ClientDownload(ClientHttp.Text(item, "nzo_id"), name, status, Math.Max(0, size), Math.Max(0, size - bytesLeft),
+                    var id = ClientHttp.Required(item, "nzo_id", JsonValueKind.String).GetString()!;
+                    downloads.Add(new ClientDownload(id, name, status, Math.Max(0, size), Math.Max(0, size - bytesLeft),
                         0, seconds, mode == "history" ? ClientHttp.Text(item, "storage") : null, tags, failure,
                         failure == ClientFailureKind.None ? null : failure == ClientFailureKind.InvalidContent ? "InvalidArchive" : failure == ClientFailureKind.LocalConfiguration ? "ClientStorageError" : "DownloadFailed",
                         status == DownloadStatus.Completed));
@@ -47,7 +50,9 @@ public sealed partial class SabnzbdAdapter(ClientHttp http) : IDownloadClientAda
     {
         ClientHttp.ValidateSource(sourceUrl, false);
         var json = await CallAsync(client, new() { ["mode"] = "addurl", ["name"] = sourceUrl, ["nzbname"] = $"{title} [{submissionToken}]", ["cat"] = "ludus", ["pp"] = "3" }, true, cancellationToken);
-        return json.TryGetProperty("nzo_ids", out var ids) && ids.GetArrayLength() == 1 ? ids[0].GetString() : throw new DownloadClientException("AddUnconfirmed", true);
+        var ids = ClientHttp.Required(json, "nzo_ids", JsonValueKind.Array, uncertain: true);
+        return ids.GetArrayLength() == 1 && ids[0].ValueKind == JsonValueKind.String ? ids[0].GetString()
+            : throw new DownloadClientException("AddUnconfirmed", true);
     }
 
     public async Task RemoveAsync(DownloadClient client, string id, bool deleteData, CancellationToken cancellationToken)
@@ -71,6 +76,7 @@ public sealed partial class SabnzbdAdapter(ClientHttp http) : IDownloadClientAda
         using var request = new HttpRequestMessage(HttpMethod.Post, ClientHttp.Endpoint(client, "/api")) { Content = new FormUrlEncodedContent(parameters) };
         using var response = await http.SendAsync(request, mutation, cancellationToken);
         var json = await ClientHttp.JsonAsync(response, cancellationToken);
+        if (json.ValueKind != JsonValueKind.Object) throw new DownloadClientException("InvalidResponse", mutation);
         if (json.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.False) throw new DownloadClientException("ApiRejected");
         if (json.TryGetProperty("error", out _)) throw new DownloadClientException("ApiRejected");
         return json;

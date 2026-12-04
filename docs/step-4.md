@@ -17,8 +17,9 @@ authentication. It returns `{"status":"ok"}`. Other anonymous routes are
 by a separate time-limited token. Unknown API routes return an API response
 without falling back to the SPA.
 
-A new instance starts in setup mode. `POST auth/setup` sets the username and
-ASP.NET Identity password hash once and enables `Forms` authentication. `Forms`
+A new instance starts in setup mode. `POST auth/setup` requires the local
+`account-setup-token` as `setupToken`. It sets the username and ASP.NET Identity
+password hash once and enables `Forms` authentication. `Forms`
 uses an HttpOnly session cookie. You can enable `Basic` in the security settings
 after setup. It uses the same credentials and sends `WWW-Authenticate: Basic`
 when credentials are missing. Forms mode omits that challenge.

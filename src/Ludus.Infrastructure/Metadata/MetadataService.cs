@@ -63,6 +63,34 @@ public sealed class MetadataService(AppDbContext database, IEnumerable<IMetadata
         finally { gate.Semaphore.Release(); }
     }
 
+    public async Task PruneCacheAsync(DateTime now, CancellationToken cancellationToken)
+    {
+        await gate.Semaphore.WaitAsync(cancellationToken);
+        try
+        {
+            await database.MetadataCache.Where(entry => entry.ExpiresAtUtc <= now).ExecuteDeleteAsync(cancellationToken);
+            var covers = (await database.Games.AsNoTracking().Where(game => game.CoverRelativePath != null)
+                .Select(game => game.CoverRelativePath!).ToArrayAsync(cancellationToken)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            await foreach (var payload in database.MetadataCache.AsNoTracking().Select(entry => entry.PayloadJson)
+                .AsAsyncEnumerable().WithCancellation(cancellationToken))
+            {
+                foreach (var game in JsonSerializer.Deserialize<MetadataGame[]>(payload) ?? [])
+                    if (game.CoverRelativePath is { } cover) covers.Add(cover);
+            }
+            SafePaths.RejectLinks(paths.MediaDirectory);
+            foreach (var file in Directory.EnumerateFiles(paths.MediaDirectory))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(file);
+                var stem = Path.GetFileNameWithoutExtension(name);
+                if (stem.Length != 64 || !stem.All(char.IsAsciiHexDigit) || Path.GetExtension(name) is not (".png" or ".jpg" or ".webp")
+                    || covers.Contains(name) || File.GetLastWriteTimeUtc(file) >= now.AddDays(-1)) continue;
+                File.Delete(SafePaths.Within(paths.MediaDirectory, name));
+            }
+        }
+        finally { gate.Semaphore.Release(); }
+    }
+
     private IMetadataProvider Provider(MetadataProviderKind provider) => providers.Single(x => x.Kind == provider);
 
     private async Task<IReadOnlyList<MetadataGame>> CachedAsync(MetadataProviderKind provider, string key,

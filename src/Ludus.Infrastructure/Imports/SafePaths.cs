@@ -29,8 +29,16 @@ public static class SafePaths
     {
         var absoluteRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var absolutePath = Path.GetFullPath(path);
-        return absolutePath.StartsWith(absoluteRoot + Path.DirectorySeparatorChar, Comparison);
+        var prefix = Path.EndsInDirectorySeparator(absoluteRoot) ? absoluteRoot : absoluteRoot + Path.DirectorySeparatorChar;
+        return !EqualsPath(absoluteRoot, absolutePath) && absolutePath.StartsWith(prefix, Comparison);
     }
+
+    public static bool EqualsPath(string left, string right) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)), Comparison);
+
+    public static bool Overlaps(string left, string right) =>
+        EqualsPath(left, right) || IsWithin(left, right) || IsWithin(right, left);
 
     public static void RejectLinks(string path)
     {
